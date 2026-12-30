@@ -25,6 +25,8 @@ test('Without the t3 command projects stay visible and the reason is named', asy
   assert.equal(project.name, 'kite')
   assert.equal(project.state, null)
   assert.deepEqual([project.t3.status, project.t3.problem], ['unavailable', 'missing'])
+  // Keep list on this test's server, even if a real instance uses the default port.
+  configure(folder, { ...one, port: Number(new URL(origin).port) })
   const listed = await cli(env, ['list'])
   assert.equal(listed.code, 0, listed.stderr)
   assert.match(listed.stdout, /kite · unknown/)
