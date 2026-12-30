@@ -285,9 +285,17 @@ time:empty { display: none }
 .detail { grid-column: 2 / -1; font-size: .75rem; color: var(--muted) }
 .detail-pane { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 1rem; align-items: start; padding-inline-start: .75rem }
 .detail-pane h2 { color: var(--muted); font-size: .75rem; padding: 0 .625rem .375rem }
-.detail-pane h3 { margin: 0; overflow-wrap: anywhere; padding: .625rem .625rem .125rem; font-weight: 600; color: var(--muted) }
+.detail-pane h3 { margin: 0; padding: .625rem .625rem .125rem; font-weight: 600; color: var(--muted) }
+.detail-pane h3, summary h2 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+/* Truncate at the end of the name even when it runs against the page direction. */
+:is(.name, .chat-line .title, .detail-pane h3, summary h2) > bdi {
+  display: block;
+  text-align: match-parent;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .detail-pane h2 + h3 { padding-top: 0 }
-.chat-line { display: flex; align-items: center; gap: .625rem; min-height: var(--touch); padding-inline: 1.25rem .625rem; border-radius: .5rem; position: relative }
+.chat-line { display: flex; align-items: center; gap: .625rem; min-height: var(--touch); max-width: 100%; padding-inline: 1.25rem .625rem; border-radius: .5rem; position: relative }
 .chat-line .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .chat-line[data-state=quiet] .title { color: color-mix(in srgb, var(--ink) 75%, transparent) }
 #empty { text-align: center; padding: 2.5rem 0 }
@@ -321,9 +329,8 @@ dialog::backdrop { background: rgb(0 0 0 / 50%) }
 }
 #chats p, .dialog-note { color: var(--muted); padding: .25rem .625rem }
 .chat { display: grid; grid-template-columns: 1fr auto; gap: .125rem .75rem; padding: .5rem .625rem; border-radius: .5rem }
-.chat .title {
-  grid-column: 1 / -1;
-  font-weight: 500;
+.chat .title { grid-column: 1 / -1; font-weight: 500 }
+.chat .title, .heading h2 {
   overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-box-orient: vertical;

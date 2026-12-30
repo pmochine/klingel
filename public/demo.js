@@ -15,11 +15,11 @@ const scripts = {
  * @param {string} project
  * @param {{ title: string, state: string | null } | undefined} thread
  */
-export function showDemoChat(dialog, project, thread) {
+export function fillDemoChat(dialog, project, thread) {
   const title = dialog.querySelector('#demo-title')
   const messages = dialog.querySelector('#messages')
   if (!title || !messages) return
-  title.replaceChildren(isolate(project), ': ', isolate(thread ? thread.title || t('untitled') : t('newTitle')))
+  title.replaceChildren(isolate(project), ': ', isolate(thread ? thread.title : t('newTitle')))
   const lines = scripts[thread ? thread.state ?? 'quiet' : 'new'] ?? []
   messages.replaceChildren(...lines.map(([who, key]) => {
     const message = document.createElement('p')
@@ -29,5 +29,4 @@ export function showDemoChat(dialog, project, thread) {
     message.append(name, t(key))
     return message
   }))
-  dialog.showModal()
 }

@@ -6,6 +6,7 @@ import { demo } from '../src/demo.ts'
 import { fixed } from '../src/live.ts'
 import { serve } from '../src/server.ts'
 import { example } from './example.ts'
+import { checkDialogs, checkSlowOpen } from './interactions.ts'
 import { checkLanguages, checkThemes } from './preferences.ts'
 
 // Chromium and WebKit, phone and desktop, light and dark. Invented data only.
@@ -173,6 +174,7 @@ async function inspect(browser: Browser, width: number, colorScheme: 'dark' | 'l
     await page.getByText('Could not open herb-crate in T3 Code.').waitFor()
     assert.equal(errors.length, 1)
     errors.length = 0
+    await checkSlowOpen(page)
   } else assert.equal(await quiet.getAttribute('href'), 't3code://new/draft?environmentId=sample&projectId=t3-p8&title=stencil')
   assert.deepEqual(errors, [])
   await created.close()
@@ -269,6 +271,14 @@ try {
   const localized = await context(browser, target, { ...devices['iPhone 14'], locale: 'de-AT' }, errors)
   await checkLanguages(localized.page, target)
   await localized.created.close()
+  for (const mobile of [true, false]) {
+    const trial = await context(browser, target, mobile
+      ? { ...devices['iPhone 14'], locale: 'ar-EG' }
+      : { ...devices['Desktop Safari'], viewport: { width: 1440, height: 900 }, locale: 'ja-JP', colorScheme: 'dark' }, errors)
+    await checkDialogs(trial.page, target, mobile)
+    await trial.created.close()
+  }
+  console.log('Long and empty labels, double clicks, Back, refresh, reload and missing T3 checked')
   assert.deepEqual(errors, [])
   for (const width of [390, 1440]) {
     for (const theme of ['light', 'dark'] as const) await inspect(browser, width, theme)

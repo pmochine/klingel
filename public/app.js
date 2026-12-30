@@ -1,4 +1,4 @@
-import { showDemoChat } from './demo.js'
+import { fillDemoChat } from './demo.js'
 import { counted, digits, isolate, lastSeen, setupLanguage, t, timestamp } from './i18n.js'
 import { threadLink } from './links.js'
 
@@ -70,7 +70,7 @@ function span(style, text) {
 function nameSpan(style, text) {
   const node = span(style, '')
   node.append(isolate(text))
-  node.title = text
+  node.title = node.textContent
   return node
 }
 
@@ -102,9 +102,20 @@ function showToast(project, app, failed = false) {
   toastTimer = window.setTimeout(() => { toast.textContent = '' }, failed ? 7_000 : 2_500)
 }
 
-/** @param {ProjectView} project @param {'t3' | 'herdr'} place */
-async function openProject(project, place) {
-  if (data?.demo) return showDemoChat(demoDialog, project.name, undefined)
+/** @param {HTMLElement} from @param {ProjectView} project @param {Thread} [thread] */
+function demoChat(from, project, thread) {
+  fillDemoChat(demoDialog, project.name, thread)
+  present(demoDialog, from)
+}
+
+const opening = new Set()
+/** @param {HTMLElement} from @param {ProjectView} project @param {'t3' | 'herdr'} place */
+async function openProject(from, project, place) {
+  if (data?.demo) return demoChat(from, project)
+  const key = place + '-' + project.id
+  if (opening.has(key)) return
+  opening.add(key)
+  const source = layers.at(-1)
   const name = place === 't3' ? 'T3 Code' : 'herdr'
   showToast(project.name, name)
   try {
@@ -113,9 +124,11 @@ async function openProject(project, place) {
       body: JSON.stringify({ id: project.id, target: place }),
     })
     if (!response.ok) throw new Error('Not opened')
-    if (dialog.open) dialog.close()
+    if (source?.modal === dialog && source === layers.at(-1)) dismiss(dialog)
   } catch {
     showToast(project.name, name, true)
+  } finally {
+    opening.delete(key)
   }
 }
 
@@ -142,7 +155,7 @@ function quickAction(project, place) {
   button.title = place === 't3' ? t('newChat') : t('openHerdr')
   button.setAttribute('aria-label', button.title + ', ' + project.name)
   button.append(icon(place === 't3' ? 'plus' : 'terminal'))
-  button.addEventListener('click', () => void openProject(project, place))
+  button.addEventListener('click', () => void openProject(button, project, place))
   return button
 }
 
@@ -159,16 +172,16 @@ function projectRow(project) {
     row.href = href
     row.tabIndex = 0
   } else if (data?.demo && project.threads.length < 2) {
-    row.addEventListener('click', () => showDemoChat(demoDialog, project.name, only))
+    row.addEventListener('click', () => demoChat(row, project, only))
   } else if (direct) {
     row.title = project.opens === 'herdr' ? t('openHerdr') : t('newChat')
-    row.addEventListener('click', () => void openProject(project, project.opens))
+    row.addEventListener('click', () => void openProject(row, project, project.opens))
   } else {
     row.setAttribute('aria-haspopup', 'dialog')
     row.addEventListener('click', () => {
       selected = project.id
       showChats(project)
-      dialog.showModal()
+      present(dialog, row)
     })
   }
   const name = nameSpan('name', project.name)
@@ -207,7 +220,7 @@ function chatElement(project, thread) {
   if (data?.demo) {
     const button = document.createElement('button')
     button.type = 'button'
-    button.addEventListener('click', () => showDemoChat(demoDialog, project.name, thread))
+    button.addEventListener('click', () => demoChat(button, project, thread))
     return { node: button, open: true }
   }
   const href = threadLink(thread.link, thread.id, app)
@@ -242,7 +255,7 @@ function showChats(project) {
     chat.className = 'chat'
     chat.dataset.key = 'chat-' + thread.id
     chat.dataset.state = thread.state ?? 'unknown'
-    chat.append(nameSpan('title', thread.title || t('untitled')),
+    chat.append(nameSpan('title', thread.title),
       span('state', open ? stateName(thread.state) : t('badLink')), timestamp(thread.updatedAt))
     chats.append(chat)
   }
@@ -320,13 +333,14 @@ function groupDetail(group) {
     if (!project.threads.length) continue
     const name = document.createElement('h3')
     name.append(isolate(project.name))
+    name.title = project.name
     chats.append(name)
     for (const thread of project.threads) {
       const { node: line } = chatElement(project, thread)
       line.className = 'chat-line'
       line.dataset.key = 'line-' + thread.id
       line.dataset.state = thread.state ?? 'unknown'
-      const label = nameSpan('title', thread.title || t('untitled'))
+      const label = nameSpan('title', thread.title)
       line.append(span('dot', ''), label, span('hidden', stateName(thread.state)))
       chats.append(line)
     }
@@ -374,6 +388,7 @@ function groupSection(name, projects, filtered) {
   summary.dataset.key = 'group-' + name
   const title = document.createElement('h2')
   title.append(isolate(name))
+  title.title = name
   summary.append(title, span('amount', digits(projects.length)))
   section.append(summary)
   if (projects.length) section.append(...projects.map(projectRow))
@@ -432,7 +447,7 @@ function render() {
   const projects = data?.groups.flatMap(group => group.projects) ?? []
   showNotice(projects)
   if (!data) {
-    if (dialog.open) dialog.close()
+    if (dialog.open) dismiss(dialog)
     element('chats').replaceChildren()
     element('project').textContent = ''
     groups.replaceChildren()
@@ -480,7 +495,7 @@ function render() {
   if (dialog.open) {
     const project = projects.find(p => p.id === selected)
     if (project) showChats(project)
-    else dialog.close()
+    else dismiss(dialog)
   }
   if (key) restoreFocus(key)
 }
@@ -494,7 +509,8 @@ for (const name of /** @type {const} */ (['waiting', 'all'])) {
   })
 }
 narrow.addEventListener('change', () => render())
-element('settings-button').addEventListener('click', () => settings.showModal())
+const settingsButton = element('settings-button')
+settingsButton.addEventListener('click', () => present(settings, settingsButton))
 search.addEventListener('input', () => { temporary.clear(); if (data) render() })
 filter.addEventListener('click', () => { needsOnly = !needsOnly; temporary.clear(); render() })
 reset.addEventListener('click', () => {
@@ -512,13 +528,60 @@ document.addEventListener('keydown', event => {
     search.select()
   }
 })
+// Remember only the number of open dialogs in browser history. No names, titles or IDs.
+/** @type {{modal: HTMLDialogElement, from: HTMLElement}[]} */
+const layers = []
+let goingBack = false
+// A reload starts with a fresh list, even when it replaced an open dialog.
+if (history.state?.dialogs) history.replaceState(null, '')
+
+/** @param {HTMLDialogElement} modal @param {HTMLElement} from */
+function present(modal, from) {
+  if (modal.open || goingBack) return
+  modal.showModal()
+  layers.push({ modal, from })
+  history.pushState({ dialogs: layers.length }, '')
+}
+
+/** @param {HTMLDialogElement} modal */
+function dismiss(modal) {
+  const index = layers.findIndex(layer => layer.modal === modal)
+  if (index < 0 || goingBack) return
+  goingBack = true
+  history.go(index - layers.length)
+}
+
+window.addEventListener('popstate', event => {
+  goingBack = false
+  const depth = event.state?.dialogs ?? 0
+  for (const { modal, from } of layers.splice(depth).reverse()) {
+    modal.close()
+    if (modal === dialog) selected = ''
+    // A refresh may have replaced the button that opened the dialog.
+    if (from.isConnected) from.focus({ preventScroll: true })
+    else if (from.dataset.key) restoreFocus(from.dataset.key)
+  }
+})
+
+// The second half of a double click can land on the newly opened dialog or its backdrop.
+document.addEventListener('click', event => {
+  if (event.detail > 1 && event.target instanceof Element && event.target.closest('button, a, dialog')) {
+    event.preventDefault()
+    event.stopPropagation()
+  }
+}, true)
 for (const modal of [dialog, demoDialog, settings]) {
-  modal.querySelector('.close')?.addEventListener('click', () => modal.close())
+  modal.querySelector('.close')?.addEventListener('click', () => dismiss(modal))
+  modal.addEventListener('cancel', event => {
+    event.preventDefault()
+    dismiss(modal)
+  })
   modal.addEventListener('click', event => {
-    if (event.target === modal) modal.close()
+    if (event.target !== modal) return
+    const box = modal.getBoundingClientRect()
+    if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) dismiss(modal)
   })
 }
-dialog.addEventListener('close', () => { restoreFocus(selected); selected = '' })
 
 /** @type {AbortController | null} */
 let loading = null

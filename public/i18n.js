@@ -90,7 +90,7 @@ export function timestamp(iso, compact = false) {
 /** @param {string} text */
 export function isolate(text) {
   const node = document.createElement('bdi')
-  node.textContent = text
+  node.textContent = text.trim() ? text : t('untitled')
   return node
 }
 
