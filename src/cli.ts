@@ -33,10 +33,11 @@ export function describe(rows: Row[]) {
     const machine = row.machine ? ' · ' + row.machine : ''
     const pending = row.machine && row.t3.status === 'pending' ? ' · checking' : ''
     const old = row.t3.status === 'stale' ? ' · stale' : ''
-    const offline = row.t3.problem === 'missing' ? (row.machine ? ' · t3 not found in the SSH session PATH' : ' · t3 not found on PATH')
+    const issue = row.t3.problem === 'missing' ? (row.machine ? ' · t3 not found in the SSH session PATH' : ' · t3 not found on PATH')
       : row.t3.problem === 'approval' ? ' · sign-in needed'
-      : row.t3.problem === 'disconnected' ? ' · not connected' : row.machine && row.t3.status === 'unavailable' ? ' · offline' : ''
-    lines.push(clean(`  ${row.name}${machine} · ${row.state ? words[row.state] : 'unknown'}${old}${offline}${pending} · ${row.machine ? row.path : shortPath(row.path)}`))
+      : row.t3.problem === 'disconnected' ? ' · not connected'
+      : row.machine && row.t3.problem === 'unreachable' ? ' · could not read chats' : ''
+    lines.push(clean(`  ${row.name}${machine} · ${row.state ? words[row.state] : 'unknown'}${old}${issue}${pending} · ${row.machine ? row.path : shortPath(row.path)}`))
     for (const thread of row.threads) lines.push(clean(`    chat "${thread.title}" · ${thread.id}`))
   }
   if (rows.some(row => row.t3.problem === 'approval')) lines.push('', approvalGuide)

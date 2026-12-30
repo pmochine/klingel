@@ -79,7 +79,6 @@
   "reconnect": "Hors ligne. Reconnectez le disque ou l’ordinateur.",
   "approvalHint": "Autorisez l’accès en lecture seule dans T3 Code. Pas de lien de connexion ? Lancez « {command} » dans un terminal et ouvrez l’adresse indiquée.",
   "remoteOld": "périmé",
-  "remoteOffline": "hors ligne",
   "remoteMissing": "t3 absent",
   "remotePathHint": "SSH ne trouve pas t3. Installez-le sur la machine distante ou ajoutez-le au PATH de la session SSH.",
   "environmentHint": "Si T3 Code ne connaît pas cet ordinateur, ajoutez-le dans Réglages → Environnements.",

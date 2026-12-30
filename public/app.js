@@ -208,13 +208,11 @@ function identity(project) {
   const label = span('identity', '')
   const info = span('machine-label', '')
   info.append(nameSpan('machine', machine))
-  if (project.machine && (!offline(project) || project.t3.asOf)) {
-    const { status, problem, asOf } = project.t3
-    if (status === 'stale' || status === 'unavailable') {
-      const issue = span('machine-issue', t(problem === 'missing' ? 'remoteMissing' : status === 'stale' ? 'remoteOld' : 'remoteOffline'))
-      if (asOf) issue.title = t('stale', { source: machine, time: lastSeen(asOf) })
-      info.append(' · ', issue)
-    }
+  const { status, problem, asOf } = project.t3
+  if (project.machine && (problem === 'missing' || status === 'stale')) {
+    const issue = span('machine-issue', t(problem === 'missing' ? 'remoteMissing' : 'remoteOld'))
+    if (asOf) issue.title = t('stale', { source: machine, time: lastSeen(asOf) })
+    info.append(' · ', issue)
   }
   label.append(name, info)
   return label

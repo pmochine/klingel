@@ -79,7 +79,6 @@
   "reconnect": "连接已断开。请重新连接驱动器或电脑。",
   "approvalHint": "请在 T3 Code 中授予只读权限。没有登录链接？请在终端运行“{command}”，然后打开显示的地址。",
   "remoteOld": "数据已过期",
-  "remoteOffline": "离线",
   "remoteMissing": "找不到 t3",
   "remotePathHint": "SSH 找不到 t3。请在远程计算机上安装它，或将它添加到 SSH 会话的 PATH 中。",
   "environmentHint": "如果 T3 Code 还不认识这台电脑，请在设置 → 环境中添加。",

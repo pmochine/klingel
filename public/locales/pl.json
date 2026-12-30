@@ -79,7 +79,6 @@
   "reconnect": "Brak połączenia. Podłącz ponownie dysk lub komputer.",
   "approvalHint": "Zezwól w T3 Code na dostęp tylko do odczytu. Brak linku? Uruchom „{command}” w terminalu i otwórz wyświetlony adres.",
   "remoteOld": "stare dane",
-  "remoteOffline": "offline",
   "remoteMissing": "Brak t3",
   "remotePathHint": "SSH nie znajduje polecenia t3. Zainstaluj je na zdalnym komputerze lub dodaj do zmiennej PATH sesji SSH.",
   "environmentHint": "Jeśli T3 Code nie zna tego komputera, dodaj go w sekcji Ustawienia → Środowiska.",

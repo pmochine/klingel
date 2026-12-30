@@ -79,7 +79,6 @@
   "reconnect": "Geen verbinding. Sluit de schijf of computer opnieuw aan.",
   "approvalHint": "Geef in T3 Code alleen leestoegang. Geen aanmeldlink? Voer ‘{command}’ uit in een terminal en open het getoonde adres.",
   "remoteOld": "verouderd",
-  "remoteOffline": "offline",
   "remoteMissing": "t3 ontbreekt",
   "remotePathHint": "SSH kan t3 niet vinden. Installeer het op de andere computer of voeg het toe aan de PATH-variabele van de SSH-sessie.",
   "environmentHint": "Kent T3 Code deze computer nog niet, voeg hem dan toe via Instellingen → Omgevingen.",

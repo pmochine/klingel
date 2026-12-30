@@ -49,3 +49,11 @@ test('Human-readable lists keep returned labels, paths and chat fields on their 
   assert.doesNotMatch(output, /\p{Bidi_Control}/u)
   assert.ok(!output.includes('\u001b'))
 })
+
+test('One unreadable list does not label the computer offline', () => {
+  const sample = example()
+  const row = collect(sample.settings, sample.overview.snapshot())[0]!
+  row.machine = 'Desk'
+  row.t3 = { status: 'unavailable', asOf: null, problem: 'unreachable' }
+  assert.match(describe([row]), /Desk · unknown · could not read chats/)
+})

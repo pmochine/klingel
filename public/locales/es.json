@@ -79,7 +79,6 @@
   "reconnect": "Sin conexión. Vuelve a conectar la unidad o el equipo.",
   "approvalHint": "Autoriza el acceso de solo lectura en T3 Code. ¿No ves el enlace? Ejecuta «{command}» en una terminal y abre la dirección que aparece.",
   "remoteOld": "sin actualizar",
-  "remoteOffline": "sin conexión",
   "remoteMissing": "Falta t3",
   "remotePathHint": "SSH no encuentra t3. Instálalo en el equipo remoto o añádelo al PATH de la sesión SSH.",
   "environmentHint": "Si T3 Code no reconoce este equipo, añádelo en Ajustes → Entornos.",

@@ -79,7 +79,6 @@
   "reconnect": "Connessione assente. Ricollega il disco o il computer.",
   "approvalHint": "Autorizza l’accesso in sola lettura in T3 Code. Non vedi il link? Esegui «{command}» nel terminale e apri l’indirizzo indicato.",
   "remoteOld": "dati vecchi",
-  "remoteOffline": "offline",
   "remoteMissing": "Manca t3",
   "remotePathHint": "SSH non trova t3. Installalo sul computer remoto o aggiungilo al PATH della sessione SSH.",
   "environmentHint": "Se T3 Code non riconosce questo computer, aggiungilo in Impostazioni → Ambienti.",

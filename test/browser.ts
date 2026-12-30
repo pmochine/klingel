@@ -324,7 +324,7 @@ async function checkOpeningAndSetup(browser: Browser) {
     const data = await response.json()
     const local = data.groups[0].projects[8]
     local.draft = 't3code://new/draft?environmentId=sample&projectId=blue&other=value'
-    const machines = ['approval', 'missing'].map(problem => ({
+    const machines = ['approval', 'missing', 'unreachable'].map(problem => ({
       ...local, name: problem, id: problem, state: null, draft: null, machine: 'Studio',
       t3: { status: 'unavailable', asOf: null, problem },
     }))
@@ -335,7 +335,8 @@ async function checkOpeningAndSetup(browser: Browser) {
   await page.locator('#view-all').click()
   const rows = page.locator('.row')
   assert.equal(await rows.first().getAttribute('href'), 't3code://new')
-  for (const [index, pattern] of [[1, /read-only/], [2, /SSH.*t3.*PATH/]] as const) {
+  assert.doesNotMatch(await rows.nth(3).innerText(), /offline|not connected/i)
+  for (const [index, pattern] of [[1, /read-only/], [2, /SSH.*t3.*PATH/], [3, /T3 Code is not reachable/]] as const) {
     await rows.nth(index).tap()
     assert.match(await page.locator('#chooser').innerText(), pattern)
     assert.equal(await page.locator('#chooser a, #chooser .choice').count(), 0)

@@ -79,7 +79,6 @@
   "reconnect": "Bağlantı yok. Diski veya bilgisayarı yeniden bağlayın.",
   "approvalHint": "T3 Code’da salt okuma izni verin. Giriş bağlantısı yok mu? Terminalde “{command}” komutunu çalıştırıp gösterilen adresi açın.",
   "remoteOld": "eski veri",
-  "remoteOffline": "çevrimdışı",
   "remoteMissing": "t3 yok",
   "remotePathHint": "SSH, t3 komutunu bulamadı. Uzak bilgisayara kurun veya SSH oturumunun PATH değişkenine ekleyin.",
   "environmentHint": "T3 Code bu bilgisayarı tanımıyorsa Ayarlar → Ortamlar bölümünden ekleyin.",

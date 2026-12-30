@@ -79,7 +79,6 @@
   "reconnect": "接続が切れています。ドライブまたはコンピュータを再接続してください。",
   "approvalHint": "T3 Code で読み取り専用のアクセスを許可してください。ログインリンクがない場合は、ターミナルで「{command}」を実行し、表示されたアドレスを開いてください。",
   "remoteOld": "古い情報",
-  "remoteOffline": "オフライン",
   "remoteMissing": "t3 なし",
   "remotePathHint": "SSH で t3 が見つかりません。接続先にインストールするか、SSH セッションの PATH に追加してください。",
   "environmentHint": "このマシンが T3 Code に未登録の場合は、設定 → 環境から追加してください。",

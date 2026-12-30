@@ -79,7 +79,6 @@
   "reconnect": "Not connected. Reconnect the drive or computer.",
   "approvalHint": "Approve read-only access in T3 Code. No sign-in link? Run “{command}” in a terminal and open the address it prints.",
   "remoteOld": "out of date",
-  "remoteOffline": "offline",
   "remoteMissing": "t3 missing",
   "remotePathHint": "SSH can’t find t3. Install it on the remote computer or add it to the SSH session’s PATH.",
   "environmentHint": "If T3 Code doesn’t know this machine, add it in Settings → Environments.",
