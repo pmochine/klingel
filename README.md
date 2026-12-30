@@ -32,7 +32,7 @@ Unofficial. Not affiliated with or endorsed by T3 Tools, Inc.
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/klingel-dark.png">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/klingel-light.png">
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/klingel-dark.gif">
-  <img src="docs/images/klingel-light.gif" width="100%" alt="Klingel groups invented projects by status. The demo opens the waiting moss-cli chat, returns to the list and shows all projects.">
+  <img src="docs/images/klingel-light.gif" width="100%" alt="One of 13 projects needs an answer. Tapping Online shop opens its Weekend discount chat about sale items. In real use it opens in T3 Code. The demo returns to all 13 projects.">
 </picture>
 
 ## Requirements

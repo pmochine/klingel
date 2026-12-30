@@ -8,8 +8,14 @@ import { demo } from '../src/demo.ts'
 import { packageName } from '../src/meta.ts'
 import { serve } from '../src/server.ts'
 
-const viewport = { width: 1040, height: 548 }
-const frame = { width: 1144, height: 640 }
+const viewport = { width: 948, height: 532 }
+const frame = { width: 1024, height: 656 }
+const captions = [
+  { at: 0, text: '13 projects. ', accent: 'One needs you.' },
+  { at: 19, text: 'Tap ', accent: 'Online shop.' },
+  { at: 32, text: 'The right chat opens in ', accent: 'T3 Code.' },
+  { at: 75, text: 'Back to ', accent: 'all 13 projects.' },
+]
 const output = resolve('docs/images')
 const ffmpeg = existsSync('/opt/homebrew/bin/ffmpeg') ? '/opt/homebrew/bin/ffmpeg' : 'ffmpeg'
 const now = Date.UTC(2026, 2, 15, 12)
@@ -23,13 +29,13 @@ interface Shot {
 // Capture the real UI. The frame and touch indicator live on a separate, offline page.
 async function capture(page: Page, origin: string) {
   const shots: Shot[] = []
-  async function take(at: number, target?: Locator) {
+  async function take(at: number, target?: Locator, dot = false) {
     let tap
     if (target) {
       const box = await target.boundingBox()
       assert.ok(box)
-      // On wide rows, tap beside the project name.
-      const position = { x: Math.min(115, box.width / 2), y: box.height / 2 }
+      // Ring the waiting dot without covering the name.
+      const position = { x: dot ? 14 : box.width / 2, y: box.height / 2 }
       tap = { x: box.x + position.x, y: box.y + position.y }
       await target.tap({ position })
       // Let the browser's native tap highlight disappear.
@@ -43,23 +49,30 @@ async function capture(page: Page, origin: string) {
   await page.locator('#badge:visible').waitFor()
   await page.locator('.row').first().waitFor()
   await take(0)
-  await take(15, page.locator('.lane-row').filter({ hasText: 'Open source' }))
-  await take(27, page.locator('.row[data-state=needs_input]').filter({ hasText: 'moss-cli' }))
+  const waiting = page.locator('.row[data-state=needs_input]')
+  assert.equal(await waiting.count(), 1)
+  assert.equal(await waiting.locator('.name').textContent(), 'Online shop')
+  await take(32, waiting, true)
   await page.locator('#demo-chat').waitFor()
-  await take(55, page.locator('#demo-chat .close'))
+  assert.match(await page.locator('#demo-chat').innerText(), /opens in T3 Code[\s\S]*items already on sale/)
+  await take(75, page.locator('#demo-chat .close'))
   await page.locator('#demo-chat').waitFor({ state: 'hidden' })
-  await take(66, page.locator('#view-all'))
-  assert.equal(await page.locator('details').count(), 4)
+  await take(85, page.locator('#view-all'))
+  assert.equal(await page.locator('details .row:visible').count(), 13)
+  assert.ok(await page.locator('details .row').evaluateAll(rows => rows.every(row => row.getBoundingClientRect().bottom <= innerHeight)))
   return shots
 }
 
 async function compose(stage: Page, shots: Shot[], folder: string) {
   await stage.setContent(`<!doctype html>
     <style>
-      body { margin:0; width:100vw; height:100vh; overflow:hidden; display:grid; place-items:center;
+      body { margin:0; width:100vw; height:100vh; overflow:hidden; display:flex; flex-direction:column; align-items:center;
         background:radial-gradient(ellipse at 8% 0%, #347684, transparent 60%),
           radial-gradient(ellipse at 98% 95%, #123943, transparent 65%), #1f5560 }
       svg { position:absolute; inset:0 }
+      header { position:relative; height:86px; display:flex; align-items:center; color:#fffdf6;
+        font:600 31px/1.2 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; letter-spacing:-.7px }
+      strong { font-weight:650; color:#ffca60 }
       main { position:relative; border-radius:17px; overflow:hidden;
         box-shadow:0 16px 32px #04202959, 0 3px 8px #04202933, 0 0 0 1px #ffffff38 }
       img { display:block; width:${viewport.width}px; height:${viewport.height}px }
@@ -69,34 +82,38 @@ async function compose(stage: Page, shots: Shot[], folder: string) {
         box-shadow:0 0 0 1px #5c39004d, 0 2px 6px #0002 }
     </style>
     <svg width="${frame.width}" height="${frame.height}" fill="none" stroke="#f0b43c">
-      <circle cx="-24" cy="672" r="141" stroke-width="23"/>
-      <circle cx="-24" cy="672" r="164" stroke-opacity=".55" stroke-width="1.5"/>
+      <circle cx="-24" cy="698" r="141" stroke-width="23"/>
+      <circle cx="-24" cy="698" r="164" stroke-opacity=".55" stroke-width="1.5"/>
       <g stroke-width="1.5">
-        <circle cx="1144" cy="-12" r="84" stroke-opacity=".85"/>
-        <circle cx="1144" cy="-12" r="108" stroke-opacity=".55"/>
-        <circle cx="1144" cy="-12" r="132" stroke-opacity=".3"/>
+        <circle cx="1024" cy="-12" r="84" stroke-opacity=".85"/>
+        <circle cx="1024" cy="-12" r="108" stroke-opacity=".55"/>
+        <circle cx="1024" cy="-12" r="132" stroke-opacity=".3"/>
       </g>
-      <circle cx="1042" cy="23.5" r="6" fill="#f0b43c"/>
+      <circle cx="922" cy="23.5" r="6" fill="#f0b43c"/>
     </svg>
+    <header>${captions.map(({ text, accent }) => `<span hidden>${text}<strong>${accent}</strong></span>`).join('')}</header>
     <main>${shots.map(({ image }) => `<img hidden src="data:image/png;base64,${image}" alt="">`).join('')}
       <div id="tap" hidden></div>
     </main>`)
   await stage.evaluate(() => Promise.all(Array.from(document.images, image => image.decode())))
 
-  // Eight seconds at ten frames per second. Reuse unchanged frames between touches.
+  // Hold the question for 4.3 seconds. Reuse still frames between touches.
   let previous = ''
-  let still = -1
-  for (let tick = 0; tick < 80; tick++) {
+  let still = ''
+  for (let tick = 0; tick < 105; tick++) {
     const file = join(folder, `${tick}.png`)
     const index = shots.findLastIndex(shot => shot.at <= tick)
+    const caption = captions.findLastIndex(item => item.at <= tick)
+    const key = `${index}-${caption}`
     // Finish each pulse before the next screen replaces the target.
     const touch = shots.find(shot => shot.tap && tick >= shot.at - 6 && tick < shot.at)
     const lift = [12, 5, 1][tick] ?? 0
-    if (!touch && !lift && still === index) {
+    if (!touch && !lift && still === key) {
       linkSync(previous, file)
       continue
     }
-    await stage.evaluate(({ index, point, step, lift }) => {
+    await stage.evaluate(({ index, caption, point, step, lift }) => {
+      document.querySelectorAll('header span').forEach((node, i) => { node.toggleAttribute('hidden', i !== caption) })
       document.querySelector('main')!.style.top = lift + 'px'
       Array.from(document.images).forEach((image, i) => { image.hidden = i !== index })
       const marker = document.getElementById('tap')!
@@ -107,9 +124,9 @@ async function compose(stage: Page, shots: Shot[], folder: string) {
         left: point.x + 'px', top: point.y + 'px', width: size + 'px', height: size + 'px',
         opacity: [0.3, 0.5, 0.75, 0.95, 1, 0.65][step],
       })
-    }, { index, point: touch?.tap, step: tick - (touch?.at ?? 0) + 6, lift })
+    }, { index, caption, point: touch?.tap, step: tick - (touch?.at ?? 0) + 6, lift })
     await stage.screenshot({ path: file })
-    still = touch || lift ? -1 : index
+    still = touch || lift ? '' : key
     previous = file
   }
 }
@@ -117,7 +134,7 @@ async function compose(stage: Page, shots: Shot[], folder: string) {
 function animate(folder: string, file: string) {
   const input = join(folder, '%d.png')
   const palette = join(folder, 'palette.png')
-  const scale = 'scale=1716:960:flags=lanczos'
+  const scale = `scale=${frame.width * 1.5}:${frame.height * 1.5}:flags=lanczos`
   function run(args: string[]) {
     execFileSync(ffmpeg, ['-nostdin', '-v', 'error', '-y', '-framerate', '10', '-i', input, ...args],
       { shell: false, timeout: 120_000, maxBuffer: 1024 * 1024 })
