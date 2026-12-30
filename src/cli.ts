@@ -99,7 +99,9 @@ async function list(settings: Settings, selected?: string, session?: T3Session) 
   // A full remote-only list can need several waves of four SSH batches.
   const wait = local ? undefined : remoteWait(new Set(entries.map(item => item.machine)).size)
   let data = await fromServer(settings.port ?? defaultPort, ready, wait)
-  if (!data) {
+  // A login service cannot approve linked reads. A terminal can use a
+  // separate, short-lived grant without changing the service or its port.
+  if (!data || (session && data.groups.some(group => group.projects.some(row => match(row) && row.t3.problem === 'approval')))) {
     if (session && entries.some(item => item.machine?.via === 't3')) {
       try {
         await session.login(settings.t3Port, 'linked')
@@ -126,7 +128,7 @@ async function openByLink(settings: Settings, id: string, machine: string | unde
   const find = (data: Overview) => data.groups.flatMap(group => group.projects).find(row => row.id === id)
   const cached = await fromServer(settings.port ?? defaultPort, data => find(data)?.t3.status !== 'pending')
   let row = cached && find(cached)
-  if (!row) {
+  if (!row || (options.session && row.t3.problem === 'approval')) {
     // Read siblings in the same batch. Their links can supply this machine's environment ID.
     const groups = catalog(settings).map(group => ({
       ...group, projects: group.projects.filter(project => project.machine?.name === machine),

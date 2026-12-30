@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
+import { command } from '../src/cli.ts'
 import { parseSettings, readSettings } from '../src/config.ts'
 import { cli, settled, start } from './helpers.ts'
 import { peer } from './peer.ts'
@@ -299,6 +300,25 @@ test('A login service keeps its port and offers a working foreground command for
   assert.equal((await settled(foreground.url)).data.groups[0].projects[0].state, 'needs_input')
   assert.match((await service.stop()).stderr, /--port 0/)
   await foreground.stop()
+})
+
+test('Interactive list and open can read linked projects when the login service has no grant', async t => {
+  const { run, login, configure, folder, settings, port } = await peer(t)
+  const service = await run(['--port', '0', '--log', join(folder, 'service.log')], true)
+  const config = {
+    port: Number(new URL(service.url).port), t3Port: port, machines: [machine],
+    groups: [{ name: 'Shop', projects: [linkedShop] }],
+  }
+  configure(config)
+  assert.equal((await settled(service.url)).data.groups[0].projects[0].t3.problem, 'approval')
+  const result = await run(['list'], false, true)
+  assert.match(result.stdout, /Books · Studio · needs you/)
+  assert.equal(settings.revoked, 1)
+  const session = await login()
+  const opening = await command('open', 'Books', { settings: config, session, linksOnly: true })
+  assert.ok(opening.includes('t3code://threads/store%3A1/blue%3A0'))
+  assert.equal((await settled(service.url)).data.groups[0].projects[0].t3.problem, 'approval')
+  await service.stop()
 })
 
 test('Import skips a parent reference but keeps a safe local project on the next page', async t => {
