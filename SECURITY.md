@@ -20,11 +20,29 @@ The server checks the exact Host and Origin for writes. It requires a JSON POST 
 
 These browser checks do not protect against programs already running on the computer. Use a single-user machine. Treat local access as permission to read and edit the list.
 
+## Drives and project discovery
+
+Local scans run in a separate process. They stop after 20,000 folders, 100,000 directory entries or a time limit of 30 seconds per root. The default depth is four, with a maximum of 32. A scan checks Git file dates for recent activity. It reads no file contents. SSH scans share the count limits across all requested folders in a batch.
+
+A separate directory check times out after 1.5 seconds so an unresponsive mount cannot occupy the server’s filesystem workers. The server checks a visible local folder again before opening it. The page can ask about a known project ID, never a path. A disconnected drive or machine keeps only the last successful result in memory. Those cached chats cannot be opened through the page.
+
+Use `relocate` in a terminal to change a stored path. The page cannot do this. Check the destination before changing a mount prefix. Klingel cannot verify a disk’s identity if a different disk is mounted at the same path.
+
+## T3 Code approval
+
+Local import and linked environments use the [public T3 MCP interface](https://github.com/pingdotgg/t3code/blob/9384ab0a2108875db4043c17c9e9ed849fda1535/docs/user/outside-agents.md). Klingel takes a local port from `t3 mcp url --json` or `--t3-port`. It dials only `127.0.0.1`. It does not follow redirects or use a public Connect URL. T3 Code handles the connection to each linked machine.
+
+Klingel explains the request in the terminal before sign-in. Choose **Read only**. T3 grants `orchestration:read`, which can inspect projects, threads, models and providers. Klingel rejects any other scope and uses only `t3_project_list`, `t3_environment_links` and `t3_thread_list`. A local import asks only for the project list. Linked reads ask for threads of visible projects by their configured IDs. Klingel never requests messages, writes to T3, reads its database or saves its token.
+
+The [OAuth callback](https://datatracker.ietf.org/doc/html/rfc8252#section-7.3) listens on a temporary loopback port for up to two minutes. It checks the host, state and issuer. The client uses PKCE with S256 and exchanges the one-time code directly with the local T3 server. The page never receives the code or token.
+
+T3 grants access for 30 days. Klingel requests [revocation](https://datatracker.ietf.org/doc/html/rfc7009) after import or on normal exit for linked reads. A crash, forced stop or unavailable T3 server can prevent that. Revoke any leftover grant under **T3 Code → Settings → Sharing & access**. Restart the foreground command to approve access again.
+
 ## Several machines
 
 Only configure machines and SSH aliases you trust. Your local SSH configuration controls identities, jump hosts and connection settings. Klingel stores no keys or passwords. It calls the SSH client directly, with no local shell. A destination must be one host or alias, optionally with a user. Options and shell syntax are rejected.
 
-SSH runs in batch mode with strict host key checking. Klingel disables prompts, agent and X11 forwarding, port forwards, shared control sockets and local commands. Verify the host key yourself before using an alias. The only remote command is `sh -s`. A fixed script on standard input quotes each path as a single word. Remote scans look for Git folders. Status reads run `t3 thread list` once per visible project within a single connection.
+SSH runs in batch mode with strict host key checking. Klingel disables prompts, agent and X11 forwarding, port forwards, shared control sockets and local commands. Verify the host key yourself before using an alias. The only remote command is `sh -s`. A fixed script on standard input quotes each path as a single word. Remote scans look for Git folders and use the system’s `stat` command for activity dates when available. Status reads run `t3 thread list` once per visible project within a single connection.
 
 Up to four machines are read at once, separately from local projects. SSH has a four-second connection timeout and a 12-second process limit. The script is capped at 1 MiB. Output is capped at 8 MiB per stream and 2 MiB per project. Failed machines retry after 30 seconds, then up to five minutes apart while the page is in use.
 
