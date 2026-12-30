@@ -62,6 +62,31 @@ test('Twenty machines have four slots, independent local reads and one batch per
   }
 })
 
+test('Four stalled first reads back off and give the other sixteen machines the next slots', async () => {
+  let now = 0
+  const calls: string[] = []
+  const remotes = createRemotes(async (host, paths) => {
+    calls.push(host + paths[0])
+    if (/^desk-[0-3]$/.test(host)) return new Map([[paths[0]!, 'unreachable' as const]])
+    return new Map(paths.map(folder => [folder, parseThreads([])]))
+  }, () => now)
+  remotes.configure(catalog(fleet(20)))
+  async function poll(seconds: number, stalled: number) {
+    calls.length = 0
+    now = seconds * 1000
+    await remotes.refresh()
+    assert.equal(calls.length, 16 + stalled)
+    if (seconds) assert.equal(calls[0], 'desk-4' + path)
+  }
+  await poll(0, 4)
+  await poll(15, 0)
+  await poll(30, 4)
+  assert.equal(calls[16], 'desk-0' + path + '-book')
+  await poll(75, 0)
+  await poll(90, 4)
+  assert.equal(calls[16], 'desk-0' + path)
+})
+
 test('Outages keep the last good data across edits, retry less often, then recover independently', async () => {
   const settings = fleet(2)
   let now = 0

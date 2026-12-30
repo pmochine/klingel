@@ -143,7 +143,8 @@ export async function peer(t: TestContext) {
     if (settings.mode === 'revoked') return json({}, 401)
     if (settings.mode === 'lost' || ((settings.mode === 'restart' || settings.mode === 'cannot restore') && settings.initialized === 1)) return json({}, 404)
     if (settings.mode === 'busy' && args.projectId === 'art:2') return
-    if (settings.mode === 'offline') return json({ error: 'invented-private-diagnostic' }, 503)
+    if (settings.mode === 'partial outage' && args.projectId === 'art:2') return
+    if (settings.mode === 'offline' || settings.mode === 'partial outage') return json({ error: 'invented-private-diagnostic' }, 503)
     const hasChat = args.projectId === 'art:1'
     return reply({
       projectId: args.projectId, nextCursor: hasChat && !args.cursor ? 1 : null,

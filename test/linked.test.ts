@@ -4,7 +4,9 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { command } from '../src/cli.ts'
-import { parseSettings, readSettings } from '../src/config.ts'
+import { catalog, parseSettings, readSettings } from '../src/config.ts'
+import { createOverview } from '../src/overview.ts'
+import { createRemotes } from '../src/remotes.ts'
 import { cli, settled, start } from './helpers.ts'
 import { peer } from './peer.ts'
 
@@ -167,6 +169,34 @@ test('A linked batch deadline omits unfinished reads without losing complete one
   const result = await session.current!.read(machine, folders, new AbortController().signal)
   assert.deepEqual([...result.keys()], ['/examples/Prints'])
   assert.equal(typeof result.get('/examples/Prints'), 'object')
+})
+
+test('A partial linked outage also blocks stale links on the unvisited projects', async t => {
+  const { login, settings, requests } = await peer(t)
+  const session = await login()
+  let now = 0
+  const remotes = createRemotes(undefined, () => now, session)
+  const projects = [...folders].map(([path, t3]) => ({ name: t3, machine: machine.name, path, t3 }))
+  const overview = createOverview(catalog({ machines: [machine], groups: [{ name: 'Art', projects }] }), undefined, () => now, remotes)
+  await overview.refresh()
+  const rows = () => overview.snapshot().groups[0]!.projects
+  assert.ok(rows()[1]!.draft)
+  const timeout = AbortSignal.timeout.bind(AbortSignal)
+  t.mock.method(AbortSignal, 'timeout', (ms: number) => timeout(ms === 12_000 ? 350 : ms))
+  settings.mode = 'partial outage'
+  now += 15_000
+  await overview.refresh()
+  assert.deepEqual(rows().map(item => item.t3.problem), ['disconnected', 'disconnected'])
+  assert.equal(rows()[1]!.draft, null)
+  assert.equal(rows()[0]!.threads[0]!.title, 'Weekend sale')
+  const count = requests.length
+  now += 15_000
+  await overview.refresh()
+  assert.equal(requests.length, count)
+  settings.mode = 'online'
+  now += 15_000
+  await overview.refresh()
+  assert.ok(rows()[1]!.draft)
 })
 
 test('Parallel linked reads share one fresh MCP session after a server restart', async t => {

@@ -72,14 +72,19 @@ export function createRemotes(read = readMachine, now = Date.now, session?: T3Se
     }
     if (signal.aborted) return
     // A deadline on one drive must not starve the rest of the machine.
-    const partial = results && results.size < remote.samples.size
-    if (results && partial) for (const path of results.keys()) {
-      const id = remote.ids.get(path)!
-      remote.ids.delete(path)
-      remote.ids.set(path, id)
+    if (results && results.size < remote.samples.size) {
+      for (const path of results.keys()) {
+        const id = remote.ids.get(path)!
+        remote.ids.delete(path)
+        remote.ids.set(path, id)
+      }
+      // A linked transport outage affects every project. An absent SSH folder does not.
+      if (remote.machine.via === 't3' && results.size && [...results.values()].every(item => item === 'disconnected')) {
+        results = undefined
+      }
     }
     const time = now()
-    let online = !!partial
+    let online = false
     for (const [path, sample] of remote.samples) {
       sample.checkingSince = undefined
       if (results && !results.has(path)) continue
@@ -116,7 +121,7 @@ export function createRemotes(read = readMachine, now = Date.now, session?: T3Se
   }
 
   function refresh() {
-    for (const remote of machines.values()) {
+    for (const remote of [...machines.values()].sort((a, b) => a.failures - b.failures)) {
       const approved = session?.current && remote.machine.via === 't3'
         && remote.samples.values().next().value?.failed === 'approval'
       if (remote.pending || (!approved && now() < remote.due)) continue
