@@ -95,7 +95,7 @@ export async function readMachine(host: string, paths: string[], signal?: AbortS
     status=$({
       {
         status=0
-        t3 thread list --project "$1" --json </dev/null || status=$?
+        t3 thread list --project "$1" --json </dev/null 3>&- 4>&- || status=$?
         printf '%s' "$status" >&4
       } | command -p head -c ${projectLimit + 1} >&3
     } 4>&1)

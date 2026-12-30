@@ -39,6 +39,17 @@ test('One non-interactive SSH session reads literal paths, including newlines, q
   assert.equal(calls().length, 1)
 })
 
+test('The remote t3 command inherits no extra pipes from the batch', async t => {
+  const { bin, isolate } = fakeMachines(t)
+  isolate()
+  writeFileSync(join(bin, 't3'), `#!/bin/sh
+if ( : >&3 ) 2>/dev/null || ( : >&4 ) 2>/dev/null; then exit 1; fi
+printf '[]'
+`, { mode: 0o700 })
+  const result = await readMachine('winter', ['~/'])
+  assert.equal(typeof result.get('~/'), 'object')
+})
+
 test('Untrusted output is bounded and individual failures never become empty chat lists', async t => {
   const { stub, isolate, remote } = fakeMachines(t)
   isolate()
