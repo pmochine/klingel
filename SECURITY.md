@@ -8,7 +8,7 @@ Only the latest version gets fixes.
 
 The server listens on `127.0.0.1`. Only the local page on that port can fetch the editor list or save an edit. The editor includes hidden groups and projects. The ordinary list leaves them out.
 
-Through Tailscale Serve, a request needs both a configured host and an allowed login to read the ordinary list. Even an allowed login cannot fetch the editor list, edit names, change visibility, move projects or open windows on the computer. These limits also apply to requests with proxy headers. Never publish the service with Funnel.
+Through Tailscale Serve, a request needs both a configured host and an allowed login to read the ordinary list. Host names ignore case. Login names must match exactly, including case. Even an allowed login cannot fetch the editor list, edit names, change visibility, move projects or open windows on the computer. These limits also apply to requests with proxy headers. Never publish the service with Funnel.
 
 An SSH local port forward (`ssh -L`) is a direct loopback connection to Klingel. Anyone who can reach the forwarded port has local access, including the editor. Bind it to `127.0.0.1` on a trusted laptop. A headless Linux server supplies links for the device viewing the page.
 

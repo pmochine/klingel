@@ -56,19 +56,23 @@ function allowed(request: IncomingMessage, settings: Settings) {
     && login?.length === 1 && settings.allowedLogins?.includes(login[0]!)
 }
 
-// The editor includes hidden names. It is only available to the direct loopback page.
-function mayEdit(request: IncomingMessage, state: Live, demo: boolean) {
+// Only the direct loopback page may open windows or use the editor.
+function directPage(request: IncomingMessage) {
   const fields = request.headersDistinct
-  const host = fields.host?.[0]
+  const host = fields.host?.[0]?.toLowerCase()
   const port = request.socket.localPort
   const suffix = port === 80 ? '' : ':' + port
-  if (state.configError || state.editor?.memory !== demo || proxied(request)) return false
+  if (proxied(request)) return false
   if (fields.host?.length !== 1 || (host !== '127.0.0.1' + suffix && host !== 'localhost' + suffix)) return false
   const site = fields['sec-fetch-site']
   if (site && (site.length !== 1 || site[0] !== 'same-origin')) return false
   const origin = fields.origin
   if (!origin) return request.method === 'GET'
   return origin.length === 1 && origin[0] === 'http://' + host
+}
+
+function mayEdit(request: IncomingMessage, state: Live, demo: boolean) {
+  return !state.configError && state.editor?.memory === demo && directPage(request)
 }
 
 const editLimit = 1024
@@ -86,12 +90,6 @@ async function readEdit(request: IncomingMessage) {
     if (record(value)) return { value }
   } catch { /* Invalid JSON or UTF-8. */ }
   return null
-}
-
-// Opening windows works only from this page on the machine itself, never through a proxy or another site.
-function mayOpen(request: IncomingMessage) {
-  return !proxied(request) && request.headers.origin === 'http://' + request.headers.host
-    && request.headers['content-type'] === 'application/json'
 }
 
 async function readOrder(request: IncomingMessage) {
@@ -122,6 +120,7 @@ export async function serve({ live, port, demo = false, log = logger(), open, li
   const latest = live.current ?? live
   const files = new Map<string, Buffer>()
   const token = randomBytes(32).toString('base64url')
+  let saving = false
   const server = createServer({
     requireHostHeader: false, headersTimeout: 5_000, requestTimeout: 10_000,
   }, async (request, response) => {
@@ -157,20 +156,24 @@ export async function serve({ live, port, demo = false, log = logger(), open, li
         // The file or access rules can change while the body arrives.
         const current = await latest()
         if (!allowed(request, current.settings) || !mayEdit(request, current, demo)) return send(403, 'Access denied')
-        if (current.settings !== settings || body.value.revision !== revision(settings)) return send(409, 'Changed')
+        // Concurrent requests may have shared the same file read. Hold the revision through reload.
+        if (saving || current.settings !== settings || body.value.revision !== revision(settings)) return send(409, 'Changed')
         try {
           const edit = editNames(settings, body.value)
           if (!edit) return send(400, 'Invalid edit')
+          saving = true
           state.editor.save(edit.draft)
           return send(200, JSON.stringify({ ...names((await latest()).settings, token), savedId: edit.id }), json)
         } catch (error) {
           if (error instanceof GroupConflict) return send(422, 'Group name in use')
           throw error
+        } finally {
+          saving = false
         }
       }
       if (request.method === 'POST' && request.url === '/api/open') {
         // The demo opens nothing, its chats live inside the page.
-        if (demo || !mayOpen(request)) return send(403, 'Access denied')
+        if (demo || !directPage(request) || request.headers['content-type'] !== 'application/json') return send(403, 'Access denied')
         const order = await readOrder(request)
         const target = order && (order.place === 't3' || settings.herdr) && overview.locate(order.id)
         if (!order || !target) return send(400, 'Unknown project')
@@ -207,7 +210,7 @@ export async function serve({ live, port, demo = false, log = logger(), open, li
           ...data, demo, canEdit, editRevision: canEdit ? revision(settings) : undefined,
           herdr: settings.herdr === true, configError,
           ...(settings.machines?.length ? { machines: true } : {}),
-          ...(linksOnly && !demo ? { linksOnly: true } : {}),
+          ...((linksOnly || proxied(request)) && !demo ? { linksOnly: true } : {}),
           setup: anyVisible || canRestore ? null : initCommand,
         }
         return send(200, JSON.stringify(snapshot), 'application/json; charset=utf-8')

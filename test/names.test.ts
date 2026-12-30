@@ -99,6 +99,8 @@ test('Proxy readers see only the visible list. Even an allowed login cannot fetc
   const visible = await query('', proxy, 'GET', '/api/projects')
   assert.equal(visible.code, 200)
   assert.equal(JSON.parse(visible.text).canEdit, false)
+  assert.equal(JSON.parse(visible.text).linksOnly, true)
+  assert.equal((await query('', { ...proxy, 'Tailscale-User-Login': login.toUpperCase() }, 'GET', '/api/projects')).code, 403)
   assert.equal(JSON.parse(visible.text).editRevision, undefined)
   assert.ok(!visible.text.includes(initial.token))
   assert.doesNotMatch(visible.text, /Hidden ink|private|code\/work/)
@@ -143,7 +145,7 @@ test('A 1,024 byte JSON edit with a split UTF-8 character reaches the matching l
   const text = JSON.stringify({ ...sample, name })
   const start = ' '.repeat(99 - text.indexOf('雨')) + text
   const body = start + ' '.repeat(1024 - Buffer.byteLength(start))
-  const result = await query(body, { Host: local, Origin: 'http://' + local }, 'POST', '/api/names', true)
+  const result = await query(body, { Host: local.toUpperCase(), Origin: 'http://' + local }, 'POST', '/api/names', true)
   assert.equal(result.code, 200)
   assert.equal(readSettings(file).settings.groups[0]!.projects[0]!.name, name)
 })
@@ -194,6 +196,20 @@ test('One edit can rename, move and hide. Duplicate names, reset, show, reload a
   assert.equal(existsSync(join(folder, 'code/work/nib/.git')), true)
   assert.equal((await query(JSON.stringify({ revision: current.revision, id: moved, name: 'Old' }))).code, 409)
   assert.equal(readFileSync(file, 'utf8'), saved.raw)
+})
+
+test('Simultaneous edits of one revision save one change and return conflicts to the other tabs', async t => {
+  const { query, initial, file } = await setup(t)
+  const edits = Array.from({ length: 12 }, (_, i) => ({
+    revision: initial.revision, id: initial.groups[i % 2]!.projects[0]!.id, name: 'Shade ' + i,
+  }))
+  const replies = await Promise.all(edits.map(edit => query(JSON.stringify(edit))))
+  const winner = replies.findIndex(reply => reply.code === 200)
+  assert.ok(winner >= 0)
+  assert.equal(replies.filter(reply => reply.code === 409).length, edits.length - 1)
+  const saved = readSettings(file).settings.groups
+  assert.equal(saved[winner % 2]!.projects[0]!.name, edits[winner]!.name)
+  assert.equal(saved[1 - winner % 2]!.projects[0]!.name, 'Blue')
 })
 
 test('Invalid and linked configuration files are never replaced. Errors contain no settings', async t => {

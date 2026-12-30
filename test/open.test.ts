@@ -73,8 +73,11 @@ test('Only the own page on this machine may open known projects', async t => {
     assert.equal(await post(port, body, good), 400)
   }
   assert.equal(opened.length, 0)
+  assert.equal(await post(port, order, { ...good, Host: 'LOCALHOST:' + port }), 403)
   assert.equal(await post(port, order, good), 200)
   assert.deepEqual(opened, [['t3', { path: '/sample/p0', session: 'sample-0', workspace: 'w0' }]])
+  assert.equal(await post(port, order, { ...good, Host: 'LOCALHOST:' + port, Origin: 'http://localhost:' + port }), 200)
+  assert.equal(opened.length, 2)
 })
 
 test('Through Tailscale opening stays blocked, even with an allowed login', async t => {
