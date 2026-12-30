@@ -1,0 +1,46 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { serviceLabel } from '../src/meta.ts'
+import { agent, install, uninstall, type Service } from '../src/service.ts'
+import { home } from './helpers.ts'
+
+// launchctl is always a stand-in here. No test touches the real one.
+function service(folder: string, calls: string[][]): Service {
+  return {
+    home: folder, platform: 'darwin', uid: 501, node: '/opt/node/bin/node', script: '/sample/One & Two/dist/main.js', searchPath: '',
+    launchctl: async args => {
+      calls.push(args)
+      return args[0] === 'print' ? 113 : 0
+    },
+  }
+}
+
+test('The agent uses absolute paths, restarts after a crash and escapes XML', async t => {
+  const { folder } = home(t)
+  const calls: string[][] = []
+  const spec = agent(service(folder, calls), [])
+  assert.equal(spec.Label, serviceLabel)
+  assert.deepEqual(spec.KeepAlive, { SuccessfulExit: false })
+  assert.equal(spec.EnvironmentVariables.PATH, '/opt/node/bin:/usr/bin:/bin:/usr/sbin:/sbin')
+  const file = await install(service(folder, calls))
+  assert.equal(file, join(folder, 'Library/LaunchAgents', serviceLabel + '.plist'))
+  assert.match(readFileSync(file, 'utf8'), /One &amp; Two/)
+  assert.deepEqual(calls.map(args => args[0]), ['bootout', 'print', 'bootstrap'])
+  if (process.platform === 'darwin') {
+    const json = execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', file], { encoding: 'utf8' })
+    assert.deepEqual(JSON.parse(json), spec)
+  }
+  await uninstall(service(folder, calls))
+  assert.equal(existsSync(file), false)
+})
+
+test('No service on Linux or from the temporary npx cache', async t => {
+  const { folder } = home(t)
+  const calls: string[][] = []
+  await assert.rejects(install({ ...service(folder, calls), platform: 'linux' }), /macOS/)
+  await assert.rejects(install({ ...service(folder, calls), script: '/sample/_npx/1a/dist/main.js' }), /npm install -g/)
+  assert.equal(calls.length, 0)
+})

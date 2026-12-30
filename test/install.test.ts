@@ -1,0 +1,33 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { existsSync, readdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { commandName, packageName, version } from '../src/meta.ts'
+import { home, root, settled, start } from './helpers.ts'
+
+test('The packed package installs into an empty folder and runs as plain JavaScript', async t => {
+  const { folder, env } = home(t)
+  const npm = (args: string[], cwd: string) => execFileSync('npm', args, {
+    cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000,
+    env: { ...process.env, npm_config_cache: join(folder, 'npm-cache'), npm_config_update_notifier: 'false' },
+  })
+  const [packed] = JSON.parse(npm(['pack', '--json', '--pack-destination', folder], root))
+  const files: string[] = packed.files.map((file: { path: string }) => file.path)
+  assert.ok(files.includes('dist/main.js') && files.includes('public/index.html') && files.includes('LICENSE'))
+  assert.deepEqual(files.filter(file => /^(src|test|scripts|\.local|docs)\/|(?<!\.d)\.ts$/.test(file)), [])
+  writeFileSync(join(folder, 'package.json'), '{"private":true}')
+  npm(['install', '--offline', '--no-audit', '--no-fund', join(folder, packed.filename)], folder)
+  // No runtime dependencies came along.
+  assert.deepEqual(readdirSync(join(folder, 'node_modules')).filter(name => !name.startsWith('.')), [packageName])
+  const bin = join(folder, 'node_modules/.bin', commandName)
+  assert.ok(existsSync(bin))
+  const run = { ...env, PATH: process.execPath.replace(/\/node$/, '') }
+  assert.equal(execFileSync(bin, ['--version'], { env: run, encoding: 'utf8' }), version + '\n')
+  assert.match(execFileSync('npx', ['--offline', packageName, '--help'], {
+    cwd: folder, encoding: 'utf8', env: { ...process.env, npm_config_cache: join(folder, 'npm-cache') },
+  }), /Usage:/)
+  const { origin } = await start(t, env, ['--demo'], join(folder, 'node_modules', packageName, 'dist/main.js'))
+  assert.equal((await settled(origin)).data.demo, true)
+  for (const path of ['/', '/app.js', '/demo.js', '/links.js', '/style.css']) assert.equal((await fetch(origin + path)).status, 200)
+})

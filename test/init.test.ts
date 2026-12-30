@@ -1,0 +1,87 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { parseSettings, readSettings, type Settings } from '../src/config.ts'
+import { findRepositories, plan, saveSettings } from '../src/init.ts'
+import { configPath } from '../src/meta.ts'
+import { homedir } from 'node:os'
+import { relative } from 'node:path'
+import { cli, home } from './helpers.ts'
+
+function repository(folder: string) {
+  mkdirSync(join(folder, '.git'), { recursive: true })
+  return folder
+}
+
+test('The scan skips worktrees, node_modules, hidden folders, symlinks and deep nesting', t => {
+  const { folder } = home(t)
+  const code = join(folder, 'code')
+  const shop = repository(join(code, 'work', 'shop'))
+  repository(join(shop, 'inner'))
+  repository(join(code, 'node_modules', 'dependency'))
+  repository(join(code, '.cache', 'clone'))
+  repository(join(code, 'worktrees', 'branch'))
+  mkdirSync(join(code, 'work', 'linked'))
+  writeFileSync(join(code, 'work', 'linked', '.git'), 'gitdir: elsewhere')
+  repository(join(code, 'a', 'b', 'c', 'd', 'too-deep'))
+  const edge = repository(join(code, 'a', 'b', 'c', 'edge'))
+  symlinkSync(shop, join(code, 'work', 'again'))
+  assert.deepEqual(findRepositories(code).repositories, [edge, shop])
+  assert.equal(findRepositories(code, 2).truncated, true)
+})
+
+test('Planning only adds, keeps hand work and separates folders with the same name', () => {
+  const settings = { note: 'keep', groups: [
+    { name: 'clients', order: 2, projects: [{ name: 'Mine', path: '/one/clients/site', hidden: true }] },
+  ] } as Settings
+  const found = ['/one/clients/site', '/one/clients/shop', '/two/clients/app']
+  const { draft, additions } = plan(settings, found)
+  assert.deepEqual(additions.map(item => item.group + '/' + item.name), ['clients/shop', 'two/clients/app'])
+  assert.deepEqual(draft.groups[0]?.projects[0], settings.groups[0]?.projects[0])
+  assert.equal((draft as Settings & { note: string }).note, 'keep')
+  assert.equal(settings.groups[0]?.projects.length, 1)
+  assert.deepEqual(plan(draft, found).additions, [])
+})
+
+test('Saving is atomic, private and never overwrites a changed or new file', t => {
+  const { folder } = home(t)
+  const directory = join(folder, 'settings')
+  const file = join(directory, 'config.json')
+  const settings: Settings = { groups: [{ name: 'Test', projects: [] }] }
+  saveSettings(file, null, settings)
+  const saved = readSettings(file)
+  assert.deepEqual(saved.settings, settings)
+  assert.equal(statSync(file).mode & 0o777, 0o600)
+  assert.throws(() => saveSettings(file, null, { groups: [] }))
+  writeFileSync(file, '{"groups":[]}')
+  assert.throws(() => saveSettings(file, saved.raw, settings))
+  assert.equal(readFileSync(file, 'utf8'), '{"groups":[]}')
+  assert.deepEqual(readdirSync(directory), ['config.json'])
+})
+
+test('init previews without a terminal, writes with --yes and only adds afterwards', async t => {
+  const { folder, env } = home(t)
+  const file = join(folder, relative(homedir(), configPath))
+  repository(join(folder, 'code', 'work', 'shop'))
+  const preview = await cli(env, ['init', 'code'])
+  assert.equal(preview.code, 0, preview.stderr)
+  assert.match(preview.stdout, /\+ shop  \(~\/code\/work\/shop\)[\s\S]*Preview only/)
+  assert.equal(existsSync(file), false)
+  assert.equal((await cli(env, ['init', 'code', '--yes'])).code, 0)
+  assert.equal(statSync(file).mode & 0o777, 0o600)
+  assert.equal(parseSettings(readFileSync(file, 'utf8')).groups[0]?.projects[0]?.path, '~/code/work/shop')
+  const saved = readFileSync(file, 'utf8')
+  assert.match((await cli(env, ['init', 'code', '--yes'])).stdout, /Nothing new/)
+  assert.equal(readFileSync(file, 'utf8'), saved)
+  repository(join(folder, 'code', 'work', 'blog'))
+  assert.equal((await cli(env, ['init', 'code', '--yes'])).code, 0)
+  assert.deepEqual(parseSettings(readFileSync(file, 'utf8')).groups[0]?.projects.map(p => p.name), ['shop', 'blog'])
+
+  writeFileSync(file, '{ broken')
+  const broken = await cli(env, ['init', 'code', '--yes'])
+  assert.equal(broken.code, 1)
+  assert.match(broken.stderr, /Invalid configuration/)
+  assert.equal(readFileSync(file, 'utf8'), '{ broken')
+  assert.equal((await cli(env, ['init', 'nowhere'])).code, 1)
+})
