@@ -7,6 +7,7 @@ import { findRepositories, plan, saveSettings } from '../src/init.ts'
 import { configPath } from '../src/meta.ts'
 import { homedir } from 'node:os'
 import { relative } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { cli, home } from './helpers.ts'
 
 function repository(folder: string) {
@@ -119,6 +120,29 @@ test('A renamed or hidden project stays the same through a symlink, its target a
   assert.match(extra.stdout, /1 new project /)
   assert.deepEqual(readSettings(file).settings.groups.flatMap(group => group.projects.map(p => p.name)),
     ['Books', 'Private', 'Paper'])
+})
+
+test('When a drive sleeps, init adds new projects and keeps resolved aliases hidden', async t => {
+  const { folder, env } = home(t)
+  const file = join(folder, relative(homedir(), configPath))
+  const hook = join(folder, 'sleep.mjs')
+  writeFileSync(hook, `
+    import fs from 'node:fs/promises'
+    import { syncBuiltinESMExports } from 'node:module'
+    const resolve = fs.realpath
+    fs.realpath = path => path.endsWith('/Cold') ? new Promise(() => setTimeout(() => {}, 60_000)) : resolve(path)
+    syncBuiltinESMExports()
+  `)
+  repository(join(folder, 'Studio', 'Posters'))
+  repository(join(folder, 'Studio', 'Cards'))
+  symlinkSync('Studio', join(folder, 'Alias'))
+  const saved = [{ name: 'Archive', path: '~/Cold' }, { name: 'Old', path: '~/Alias/Cards', hidden: true }]
+  saveSettings(file, null, { groups: [{ name: 'Art', projects: saved }] })
+  const result = await cli({ ...env, NODE_OPTIONS: '--import=' + pathToFileURL(hook) }, ['init', '--yes', 'Studio'])
+  assert.equal(result.code, 0, result.stderr)
+  assert.match(result.stderr, /timed out.*path/i)
+  const entries = readSettings(file).settings.groups.flatMap(group => group.projects)
+  assert.deepEqual(entries, [...saved, { name: 'Posters', path: '~/Studio/Posters' }])
 })
 
 test('Automatic groups keep case variants distinct without ambiguous CLI names or path separators', () => {

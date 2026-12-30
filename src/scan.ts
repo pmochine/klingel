@@ -97,16 +97,22 @@ function worker<T>(args: string[], progress: (count: number) => void, paths?: st
     const child = fork(file, args, { execArgv: [], stdio: ['ignore', 'ignore', 'ignore', 'ipc'] })
     let checked = 0
     const heartbeat = setInterval(() => progress(checked), 5_000)
-    const timer = setTimeout(() => {
-      clearInterval(heartbeat)
+    function terminate() {
+      stop()
       if (child.connected) child.disconnect()
       child.kill('SIGKILL')
       child.unref()
+    }
+    const timer = setTimeout(() => {
+      terminate()
       reject(new Error('Timed out'))
     }, 30_000)
     child.on('message', (message: number | T | null) => {
       if (typeof message === 'number') { checked = message; progress(message) }
-      else resolve(message)
+      else {
+        if (paths && Array.isArray(message) && message.includes(null)) terminate()
+        resolve(message)
+      }
     })
     function stop() {
       clearTimeout(timer)
@@ -124,7 +130,8 @@ export function scanFolder(root: string, depth: number, progress: (count: number
 
 export async function resolveAliases(paths: string[]) {
   if (!paths.length) return new Map<string, string>()
-  const keys = await worker<string[]>([], () => console.error('Checking saved folders …'), paths)
+  const keys = await worker<(string | null)[]>([], () => console.error('Checking saved folders …'), paths)
   if (!keys || keys.length !== paths.length) throw new Error('Could not check existing folders. Nothing changed.')
-  return new Map(paths.map((path, i) => [path, keys[i]!]))
+  if (keys.includes(null)) console.error('Some folder checks timed out. Comparing those paths as written. Check for duplicates.')
+  return new Map(paths.map((path, i) => [path, keys[i] ?? path]))
 }
