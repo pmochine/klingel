@@ -26,4 +26,6 @@ The tests compare each language with English. Missing or extra keys and changed 
 
 ## README pictures
 
+After replacing [public/icon.svg](public/icon.svg), run `npm run icons` with Chromium installed. The PNGs leave a small margin for circular masks. The browser tests check the safe area.
+
 With Chromium and FFmpeg installed, run `npm run pictures`. The [script](scripts/pictures.ts) starts its own demo on a free port. It writes the two stills and two animations to [docs/images](docs/images).

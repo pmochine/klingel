@@ -42,23 +42,26 @@ Unofficial. Not affiliated with or endorsed by T3 Tools, Inc.
 
 - macOS or Linux
 - Node.js 22 or newer
-- [T3 Code](https://github.com/pingdotgg/t3code) 0.1.18. Local folders and SSH use the `t3` command on the computer with the projects. Linked environments use T3 Code on your laptop.
+- [T3 Code](https://github.com/pingdotgg/t3code) 0.1.18. Local folders and SSH need the `t3` command on the computer with the projects.
+- `init --linked` and `init --t3` need a running T3 Code server on your laptop. Install the local `t3` command to find it or pass `--t3-port <port>` with its local HTTP port.
 
 [herdr](https://herdr.dev) and cmux are optional and stay off unless you turn them on.
 
 ## Install
 
-If all your projects are on another computer, run **one** of these on the laptop. Both show a preview and ask before saving.
+If all your projects are on one remote computer, run **one** command on your laptop. Use SSH if you already have it set up. Replace `winter-box` with your alias and keep the quotes around the remote folder.
+
+```sh
+npx klingel init --ssh winter-box '~/code' --start
+```
+
+Already linked in T3 Code? You can use that connection without SSH.
 
 ```sh
 npx klingel init --linked --start
 ```
 
-Or use your SSH alias and a folder on that computer.
-
-```sh
-npx klingel init --ssh winter-box '~/code' --start
-```
+Both commands preview the names, ask before saving and print the address to open.
 
 For projects on this computer, run `npx klingel init --start`. Open `http://127.0.0.1:43110`. Next time, run `npx klingel`. To get the shorter command, install with `npm install -g klingel`.
 
@@ -72,7 +75,9 @@ With no folder, `klingel init` offers the projects T3 Code knows here, even on d
 klingel init --t3 ~/code "/Volumes/Blue Disk/art"
 ```
 
-Omit `--t3` to search just the folders you give. Missing folders are reported and skipped. A scan goes four levels deep by default. Try `--depth 8` for more. For a long list, choose groups or type `recent 30` for projects active in the last month. Scripts can use `--recent 30 --yes`.
+Omit `--t3` to search just the folders you give. Missing folders and unsupported T3 paths are reported and skipped. A root can be a symlink. Scanning the same folder again keeps your names and hidden projects.
+
+A scan goes four levels deep by default. Try `--depth 8` for more. For a long list, choose groups or type `recent 30` for projects active in the last month. Scripts can use `--recent 30 --yes`.
 
 If a drive or computer drops out, the page says **Not connected**. The last chats stay visible in memory. Opening is disabled until it returns. If the mount point changed, correct all its paths with `klingel relocate --disk /Volumes/Disk "/Volumes/Disk 1"`. Names and groups stay. No files move.
 
@@ -91,11 +96,7 @@ If a drive or computer drops out, the page says **Not connected**. The last chat
 
 Start with one computer. Add another at any time with `klingel init`. The same folder on two machines counts twice. Find a machine by name in search or use `--machine` with `list`, `path`, `open`, `rename`, `move`, `hide` and `show`. Use `--machine local` for this computer.
 
-**Linked in T3 Code.** On the laptop, open **Settings → Environments → Linked environments** and [link the other computer](https://github.com/pingdotgg/t3code/blob/9384ab0a2108875db4043c17c9e9ed849fda1535/docs/user/remote-access.md#link-another-environment). Pairing an app alone does not create this link. Run `klingel init --linked --start`. Open the sign-in link on the laptop and choose **Read only**. If several computers are linked, pick one. No SSH setup is needed.
-
-Klingel asks again on restart. It keeps the grant in memory and revokes it on normal exit. If T3 reports a public Connect URL, add `--t3-port <port>` with the HTTP port of the local T3 server. [T3’s documentation](https://github.com/pingdotgg/t3code/blob/9384ab0a2108875db4043c17c9e9ed849fda1535/docs/user/remote-access.md#more-machines-with-t3-chat) lists three host machines per free T3 Connect account.
-
-**SSH.** Use a trusted host key and an alias that can run `t3` without a prompt. Keep keys and ports in SSH settings. No remote Klingel installation, T3 Connect account or new listening port is needed. Quote `'~/code'` so the remote computer expands it. With no folder, the scan starts in the remote home folder.
+**SSH.** Check the host key first. Try `ssh winter-box t3 --version`. If the command is missing, install `t3` there or add it to the SSH session’s `PATH`. Keep keys and ports in SSH settings. You need no remote Klingel installation or new listening port. With no folder, the scan starts in the remote home folder.
 
 ```sh
 klingel init --ssh winter-box --machine Workshop '~/code'
@@ -105,6 +106,12 @@ klingel open --machine Workshop "Online shop"
 ```
 
 The first command saves the alias as **Workshop**. Without `--machine` the suggested name is **Remote**. One SSH connection reads all visible projects on each computer.
+
+**Linked in T3 Code.** On the laptop, open **Settings → Environments → Linked environments** and [link the other computer](https://github.com/pingdotgg/t3code/blob/9384ab0a2108875db4043c17c9e9ed849fda1535/docs/user/remote-access.md#link-another-environment). Pairing an app alone does not create this link. Run `klingel init --linked --start`. Open the sign-in link on the laptop and choose **Read only**. If several computers are linked, pick one. No SSH setup is needed.
+
+Klingel keeps the grant in memory and revokes it on normal exit. It renews a lost session after a T3 restart. If T3 reports a public Connect URL, pass `--t3-port <port>` with its local HTTP port. [T3’s documentation](https://github.com/pingdotgg/t3code/blob/9384ab0a2108875db4043c17c9e9ed849fda1535/docs/user/remote-access.md#more-machines-with-t3-chat) lists three host machines per free T3 Connect account.
+
+**Starting at login.** Use SSH with the macOS service. Linked computers need approval in a terminal each time Klingel starts. To use them alongside the service, run `klingel --port 0`, approve access and open the address it prints. Keep that terminal open. Interactive `list` and `open` can ask for their own approval.
 
 To open a chat, add its machine in **T3 Code → Settings → Environments** on the device you use. For an empty project, a draft needs its T3 project and environment IDs. Linked imports supply both. For SSH, set `t3` on the project and `environment` on the machine if Klingel cannot learn them from chats.
 
@@ -168,7 +175,7 @@ An allowed Tailscale login can read the visible list and follow links into the T
 
 ## Configuration
 
-`~/.config/klingel/config.json`. The page picks up changes without a restart, except for `port`.
+Klingel reloads `~/.config/klingel/config.json` when you edit it. Restart after changing `port` or `t3Port`. When you add the first linked computer to a running page, start Klingel in a terminal to approve access.
 
 ```json
 {
@@ -208,7 +215,8 @@ An allowed Tailscale login can read the visible list and follow links into the T
 - Linked reads need a foreground sign-in. T3 reports whether the computer answers, but cannot tell Klingel if an individual drive on that linked computer is mounted. SSH can check those folders directly.
 - Opening a local folder with `t3 app` needs the T3 Code desktop app and can add the folder to it. Remote folders never go to `t3 app`.
 - The links that open a new draft are not documented by T3 Code and may change.
-- Local reads run three at a time. SSH reads run on up to four machines at once, with a 12-second limit per batch. A long first read can leave some projects marked as checking.
+- Local reads run three at a time. Up to four remote computers get 12 seconds per batch. An interrupted read keeps its last result or stays marked as checking until its next turn.
+- `list` waits for a remote-only list. A mixed list can show local results while other machines are still checking. Use `--machine` to wait for one. Scripts and `--json` need an approved page for linked data.
 - Windows is not supported.
 
 ## Uninstall

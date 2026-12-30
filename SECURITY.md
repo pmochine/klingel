@@ -22,9 +22,9 @@ These browser checks do not protect against programs already running on the comp
 
 ## Drives and project discovery
 
-Local scans run in a separate process. They stop after 20,000 folders, 100,000 directory entries or a time limit of 30 seconds per root. The default depth is four, with a maximum of 32. A scan checks Git file dates for recent activity. It reads no file contents. SSH scans share the count limits across all requested folders in a batch.
+Local scans run in a separate process. They stop after 20,000 folders, 100,000 directory entries or a time limit of 30 seconds per root. The default depth is four, with a maximum of 32. A scan checks Git file dates for recent activity. It reads no file contents. A scan can start at a symlink. It skips nested symlinks. During setup, Klingel resolves saved folders for comparison so the same project cannot reappear through another root.
 
-A separate directory check times out after 1.5 seconds so an unresponsive mount cannot occupy the server’s filesystem workers. The server checks a visible local folder again before opening it. The page can ask about a known project ID, never a path. A disconnected drive or machine keeps only the last successful result in memory. Those cached chats cannot be opened through the page.
+A separate process checks directories with a 1.5-second timeout. At most one probe runs per recognized mount, even if the operating system delays its exit. The server checks a visible local folder again before opening it. The page can ask about a known project ID, never a path. A disconnected drive or machine keeps only the last successful result in memory. Those cached chats cannot be opened through the page.
 
 Use `relocate` in a terminal to change a stored path. The page cannot do this. Check the destination before changing a mount prefix. Klingel cannot verify a disk’s identity if a different disk is mounted at the same path.
 
@@ -36,15 +36,17 @@ Klingel explains the request in the terminal before sign-in. Choose **Read only*
 
 The [OAuth callback](https://datatracker.ietf.org/doc/html/rfc8252#section-7.3) listens on a temporary loopback port for up to two minutes. It checks the host, state and issuer. The client uses PKCE with S256 and exchanges the one-time code directly with the local T3 server. The page never receives the code or token.
 
-T3 grants access for 30 days. Klingel requests [revocation](https://datatracker.ietf.org/doc/html/rfc7009) after import or on normal exit for linked reads. A crash, forced stop or unavailable T3 server can prevent that. Revoke any leftover grant under **T3 Code → Settings → Sharing & access**. Restart the foreground command to approve access again.
+T3 grants access for 30 days. Klingel requests [revocation](https://datatracker.ietf.org/doc/html/rfc7009) after import or on normal exit for linked reads. A crash, forced stop or unavailable T3 server can prevent that. Revoke any leftover grant under **T3 Code → Settings → Sharing & access**. Klingel can renew a lost MCP session once with the same in-memory grant. If T3 rejects the grant or renewal fails, open a fresh foreground page with `klingel --port 0` and approve access again.
+
+The login service, unattended readers and `list --json` never start a sign-in. Interactive `list` and `open` can request their own grant if a running service lacks approval. It belongs to that command alone.
 
 ## Several machines
 
 Only configure machines and SSH aliases you trust. Your local SSH configuration controls identities, jump hosts and connection settings. Klingel stores no keys or passwords. It calls the SSH client directly, with no local shell. A destination must be one host or alias, optionally with a user. Options and shell syntax are rejected.
 
-SSH runs in batch mode with strict host key checking. Klingel disables prompts, agent and X11 forwarding, port forwards, shared control sockets and local commands. Verify the host key yourself before using an alias. The only remote command is `sh -s`. A fixed script on standard input quotes each path as a single word. Remote scans look for Git folders and use the system’s `stat` command for activity dates when available. Status reads run `t3 thread list` once per visible project within a single connection.
+SSH runs in batch mode with strict host key checking. Klingel disables prompts, agent and X11 forwarding, port forwards, shared control sockets, local commands and configured remote commands. Verify the host key yourself before using an alias. The only remote command is `sh -s`. A fixed script on standard input quotes each path as a single word. A scan sends the requested roots and saved paths for that same machine, including hidden ones, to compare aliases. It checks for `t3`, looks for Git folders and uses `stat` for activity dates when available. Status reads run `t3 thread list` once per visible project within a single connection. The JSON and diagnostics stay separate.
 
-Up to four machines are read at once, separately from local projects. SSH has a four-second connection timeout and a 12-second process limit. The script is capped at 1 MiB. Output is capped at 8 MiB per stream and 2 MiB per project. If a read hits the local deadline, only complete replies with the matching project index count. The next batch starts with the projects it did not reach. Failed machines retry after 30 seconds, then up to five minutes apart while the page is in use.
+Up to four machines are read at once, separately from local projects. SSH has a four-second connection timeout. Status batches get 12 seconds. An SSH scan gets 60 seconds and shares the folder and entry limits across its roots. The script is capped at 1 MiB. Output is capped at 8 MiB per stream and 2 MiB per project. If a read hits the local deadline, only complete replies with the matching project index count. An interrupted project keeps its last state. The next batch starts with unfinished reads. A single stalled first read rotates to the back. Failed machines retry after 30 seconds, then up to five minutes apart while the page is in use.
 
 Remote data can be wrong or misleading. Klingel checks the response format, confines discovered paths to the requested roots and displays names and titles as text. It retains the last valid results in memory and marks old data. A machine can supply its T3 links, so check which environments you trust in T3 Code. Only matching T3 chat links and drafts with known IDs can open. Remote project IDs cannot open folders on the server.
 
