@@ -69,7 +69,7 @@ export function findRepositories(root: string, maxFolders = scanLimit, depth = s
         for (let entry; (entry = dir.readSync());) {
           if (++entries > entryLimit || Date.now() > deadline) { result.truncated = true; break }
           const name = entry.name
-          if (!entry.isDirectory() || skip(name) || !label(name) || /\p{Bidi_Control}/u.test(name)) continue
+          if (!entry.isDirectory() || skip(name) || !label(name)) continue
           if (level >= depth) result.clipped++
           else if (children.length < maxFolders) children.push(name)
           else result.truncated = true
@@ -90,11 +90,11 @@ export function findRepositories(root: string, maxFolders = scanLimit, depth = s
   return result
 }
 
-/** A sleeping mount cannot hold up the next root indefinitely. */
-export function scanFolder(root: string, depth: number, progress: (count: number) => void) {
-  return new Promise<Scan | null>((resolve, reject) => {
+/** Bound both scanning and resolving saved aliases, even on sleeping drives. */
+function worker<T>(args: string[], progress: (count: number) => void, paths?: string[]) {
+  return new Promise<T | null>((resolve, reject) => {
     const file = new URL(import.meta.url.endsWith('.ts') ? './scan-child.ts' : './scan-child.js', import.meta.url)
-    const child = fork(file, [root, String(depth)], { execArgv: [], stdio: ['ignore', 'ignore', 'ignore', 'ipc'] })
+    const child = fork(file, args, { execArgv: [], stdio: ['ignore', 'ignore', 'ignore', 'ipc'] })
     let checked = 0
     const heartbeat = setInterval(() => progress(checked), 5_000)
     const timer = setTimeout(() => {
@@ -104,7 +104,7 @@ export function scanFolder(root: string, depth: number, progress: (count: number
       child.unref()
       reject(new Error('Timed out'))
     }, 30_000)
-    child.on('message', (message: number | Scan | null) => {
+    child.on('message', (message: number | T | null) => {
       if (typeof message === 'number') { checked = message; progress(message) }
       else resolve(message)
     })
@@ -114,5 +114,17 @@ export function scanFolder(root: string, depth: number, progress: (count: number
     }
     child.once('error', () => { stop(); reject(new Error('Cannot start scan')) })
     child.once('exit', () => { stop(); resolve(null) })
+    if (paths) child.send(paths)
   })
+}
+
+export function scanFolder(root: string, depth: number, progress: (count: number) => void) {
+  return worker<Scan>([root, String(depth)], progress)
+}
+
+export async function resolveAliases(paths: string[]) {
+  if (!paths.length) return new Map<string, string>()
+  const keys = await worker<string[]>([], () => console.error('Checking saved folders …'), paths)
+  if (!keys || keys.length !== paths.length) throw new Error('Could not check existing folders. Nothing changed.')
+  return new Map(paths.map((path, i) => [path, keys[i]!]))
 }

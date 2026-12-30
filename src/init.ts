@@ -1,11 +1,12 @@
+import { randomUUID } from 'node:crypto'
 import { closeSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
-import { fold, label, machineFor, parseSettings, readSettings, sshHost, type GroupEntry, type LinkedMachine, type ProjectEntry, type Settings, type SshMachine } from './config.ts'
+import { clean, fold, label, machineFor, parseSettings, readSettings, sshHost, type GroupEntry, type LinkedMachine, type ProjectEntry, type Settings, type SshMachine } from './config.ts'
 import { discover } from './discover.ts'
 import { commandName, configPath } from './meta.ts'
 import { projectPath, shortPath } from './paths.ts'
 import { absolutePath, ScanTimeout } from './ssh.ts'
-import { scanDepth, scanFolder, type Scan } from './scan.ts'
+import { resolveAliases, scanDepth, scanFolder, type Scan } from './scan.ts'
 import { ask, choose, folderQuestion, recent, type Ask } from './selection.ts'
 import { T3Session, type T3, type KnownProject } from './t3.ts'
 
@@ -13,16 +14,21 @@ export { findRepositories, scanDepth } from './scan.ts'
 
 function groupFor(groups: GroupEntry[], folder: string, sibling: (project: ProjectEntry, group: GroupEntry) => boolean) {
   const holds = (group: GroupEntry) => group.projects.some(project => sibling(project, group))
-  const base = basename(folder) || 'projects'
-  const names = [base, `${basename(dirname(folder))}/${base}`]
-  for (let number = 2; ; number++) {
-    const name = names.shift() ?? `${base} ${number}`
-    const renamed = groups.find(item => item.initName === name && (holds(item) || !item.projects.length))
+  const folderName = basename(folder)
+  const base = label(folderName) ? folderName : 'projects'
+  const parent = basename(dirname(folder))
+  const names = [base]
+  if (parent) names.push(parent + ' ' + base)
+  let number = 2
+  for (;;) {
+    const name = names.shift() ?? `${base} ${number++}`
+    const key = fold(name)
+    const renamed = groups.find(item => item.initName && fold(item.initName) === key && (holds(item) || !item.projects.length))
     if (renamed) return renamed
-    const group = groups.find(item => item.name === name)
+    const group = groups.find(item => fold(item.name) === key)
     if (group && (holds(group) || !group.projects.length)) return group
     if (!group) {
-      const created: GroupEntry = { name, projects: [] }
+      const created: GroupEntry = { name, ...(name !== base && { initName: name }), projects: [] }
       groups.push(created)
       return created
     }
@@ -30,23 +36,26 @@ function groupFor(groups: GroupEntry[], folder: string, sibling: (project: Proje
 }
 
 /** Adds what is new. Existing entries are never changed or removed. */
-export function plan(settings: Settings, repositories: string[], remote?: { machine: string, home: string }) {
+export function plan(settings: Settings, repositories: string[], remote?: { machine: string, home: string },
+  aliases = new Map<string, string>()) {
+  const identity = (path: string) => aliases.get(path) ?? path
   const draft = structuredClone(settings)
   function location(project: ProjectEntry) {
     if (project.machine !== remote?.machine) return undefined
-    return remote ? absolutePath(remote.home, project.path) : projectPath(project.path)
+    return identity(remote ? absolutePath(remote.home, project.path) : projectPath(project.path))
   }
   const known = new Set(draft.groups.flatMap(group => group.projects.map(location)))
   const additions: { group: string, name: string, path: string, entry: ProjectEntry }[] = []
   const parents = new Map<string, GroupEntry>()
   for (const repository of repositories) {
     const path = remote ? absolutePath(remote.home, repository) : projectPath(repository)
-    if (known.has(path)) continue
-    known.add(path)
+    const key = identity(path)
+    if (known.has(key)) continue
+    known.add(key)
     const stored = shortPath(path, remote?.home)
     const group = parents.get(dirname(path)) ?? groupFor(draft.groups, dirname(path), (project, group) => {
       const sameMachine = location(project)
-      if (sameMachine) return dirname(sameMachine) === dirname(path)
+      if (sameMachine) return dirname(sameMachine) === dirname(key)
       // Matching folder trees can share a visible group, even when their home folders differ.
       if (group.hidden) return false
       const other = projectPath(project.path, project.machine)
@@ -67,7 +76,7 @@ export function saveSettings(file: string, previous: string | null, settings: Se
   const raw = JSON.stringify(settings, null, 2) + '\n'
   parseSettings(raw)
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
-  const temp = `${file}.${process.pid}.tmp`
+  const temp = `${file}.${randomUUID()}.tmp`
   const fd = openSync(temp, 'wx', 0o600)
   try {
     try {
@@ -118,7 +127,7 @@ function sshSetup(settings: Settings, host: string, name?: string): SshMachine {
     for (let n = 2; settings.machines?.some(item => fold(item.name) === fold(proposed)); n++) proposed = 'Remote ' + n
   }
   if (!label(proposed) || proposed.length > 120 || proposed.trim() !== proposed
-    || /\p{Bidi_Control}/u.test(proposed) || fold(proposed) === 'local') {
+    || fold(proposed) === 'local') {
     throw new Error('Choose a short display name with --machine. The name "local" is reserved.')
   }
   if (settings.machines?.some(item => fold(item.name) === fold(proposed))) {
@@ -130,11 +139,7 @@ function sshSetup(settings: Settings, host: string, name?: string): SshMachine {
   return created
 }
 
-function clean(path: string) {
-  return path.replace(/[\p{Cc}\p{Bidi_Control}]/gu, '?')
-}
-
-async function search(roots: string[], depth: number, machine?: SshMachine) {
+async function search(roots: string[], depth: number, machine?: SshMachine, saved?: string[]) {
   const found: string[] = []
   const activity: Scan['activity'] = {}
   let failed = 0
@@ -162,7 +167,7 @@ async function search(roots: string[], depth: number, machine?: SshMachine) {
     const message = 'Searching ' + machine.name + ' over SSH …'
     console.error(message)
     const progress = setInterval(() => console.error(message), 3_000)
-    const scan = await discover(machine.host, roots, depth).catch(error => {
+    const scan = await discover(machine.host, roots, depth, saved).catch(error => {
       if (error instanceof ScanTimeout) throw new Error(`The scan on ${machine.name} timed out. Try a narrower folder.`)
       throw new Error(`Cannot scan ${machine.name}. Check SSH access and the remote folders.`)
     }).finally(() => clearInterval(progress))
@@ -170,12 +175,12 @@ async function search(roots: string[], depth: number, machine?: SshMachine) {
       console.error(`The t3 command is missing from the SSH session's PATH on ${machine.name}. Install it there or add it to PATH.`)
       console.error(`Check with: ssh ${machine.host} t3 --version`)
     }
-    remote = { machine: machine.name, home: scan.home }
+    remote = { machine: machine.name, home: scan.home, aliases: scan.aliases }
     for (const index of scan.missing) missing(roots[index]!, 'Missing or unreadable folder')
     report(scan)
   } else for (const folder of roots) {
     const root = resolve(projectPath(folder))
-    if (!folder || !label(root) || /\p{Bidi_Control}/u.test(root)) { missing(folder, 'Invalid folder'); continue }
+    if (!folder || !label(root)) { missing(folder, 'Invalid folder'); continue }
     console.error(`Searching ${shortPath(root)} …`)
     try {
       const scan = await scanFolder(root, depth, count => console.error(count ? `  Checked ${count} folders …` : '  Waiting for the drive …'))
@@ -261,18 +266,28 @@ export async function init(folders: string[], options: InitOptions, file = confi
   }
   if (interactive && prompt) folders = await folderQuestion(prompt, useT3)
   const roots = folders.length || useT3 || linked ? folders : ['.']
-  const scan = await search(roots, depth, machine?.via === 't3' ? undefined : machine)
+  const saved = settings.groups.flatMap(group => group.projects.filter(p => p.machine === machine?.name).map(p => p.path))
+  const scan = await search(roots, depth, machine?.via === 't3' ? undefined : machine, saved)
   if (roots.length && scan.failed === roots.length && !known.length) throw new Error('No accessible folders. Nothing changed.')
   const remote = machine?.via === 't3' ? { machine: machine.name, home: '/' } : scan.remote
   const { found, activity } = scan
-  const ids = new Map<string, string>()
   for (const project of known) {
     found.push(project.path)
-    ids.set(project.path, project.id)
     activity[project.path] = Math.max(activity[project.path] ?? 0, project.modified)
   }
-  const { draft, additions } = plan(settings, found, remote)
-  for (const { path, entry } of additions) if (ids.has(path)) entry.t3 = ids.get(path)!
+  // Scans already return physical roots. Resolve aliases only during local
+  // setup, never while serving a page or while looking at a remote path.
+  const paths = remote || !found.length ? [] : [
+    ...saved.map(path => projectPath(path)),
+    ...known.map(p => p.path),
+  ]
+  const aliases = scan.remote?.aliases ?? await resolveAliases(paths)
+  const { draft, additions } = plan(settings, found, remote, aliases)
+  const ids = new Map(known.map(project => [aliases.get(project.path) ?? project.path, project.id]))
+  for (const { path, entry } of additions) {
+    const id = ids.get(aliases.get(path) ?? path)
+    if (id) entry.t3 = id
+  }
   if (!additions.length) {
     console.log(found.length ? 'Nothing new. All projects are already listed.' : useT3 || linked ? 'No projects found.' : 'No git repositories found.')
     return found.length > 0

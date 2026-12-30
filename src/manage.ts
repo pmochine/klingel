@@ -101,7 +101,9 @@ export function change(action: Action, name: string, next = '', groupOnly = fals
     message = `Renamed "${entry.name}" to "${next}".`
   } else if (action === 'move') {
     const matches = groups.filter(item => fold(item.name) === fold(next))
-    const target = matches.length ? unique(matches.map(group => ({ group })), next).group : { name: next, projects: [] }
+    // Older files may already contain case-only duplicates.
+    const target = matches.find(group => group.name === next) ?? (matches.length
+      ? unique(matches.map(group => ({ group })), next).group : { name: next, projects: [] })
     if (target === group) return `"${entry.name}" is already in "${group.name}".`
     if (!matches.length) groups.push(target)
     changes.target = target
@@ -117,7 +119,7 @@ export function change(action: Action, name: string, next = '', groupOnly = fals
 
 /** Fix a mount point without rediscovering, unhiding or renaming any entries. */
 export async function relocate(name: string, folder: string, disk: boolean, file = configPath, selected?: string) {
-  if (!label(name) || !label(folder) || /\p{Bidi_Control}/u.test(folder)) throw new Error('Use a name and a valid folder.')
+  if (!label(name) || !label(folder)) throw new Error('Use a name and a valid folder.')
   const { settings, raw } = readSettings(file)
   const entries = settings.groups.flatMap(group => group.projects)
   const machine = selected === undefined ? undefined : machineFor(settings, selected)?.name

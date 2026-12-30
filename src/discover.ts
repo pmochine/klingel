@@ -5,10 +5,18 @@ import { absolutePath, exchange, remotePath } from './ssh.ts'
 
 // One POSIX script for all roots. Use stat only for mtimes, with a fallback
 // for hosts without either the GNU or BSD version. Never read a Git log.
-export async function discover(host: string, folders: string[], depth = scanDepth) {
+export async function discover(host: string, folders: string[], depth = scanDepth, saved: string[] = []) {
   if (!Number.isInteger(depth) || depth < 0 || depth > 32) throw new Error('Invalid depth')
   const patterns = [...skipped.map(name => "*/'" + name + "'"), ...backups.map(suffix => '*' + suffix)].join('|')
-  const script = `visited=0
+  // A requested root may be an alias. Only use physical paths for comparison.
+  // Never store them, report them, or trust them as extra scan roots.
+  const compare = [...new Set([...folders, ...saved])]
+  const script = `identity() {
+  physical=$(CDPATH= cd -P "$1" 2>/dev/null && pwd -P) || physical=
+  printf '%s\\000' "$physical"
+}
+${compare.map(path => 'identity ' + remotePath(path)).join('\n')}
+visited=0
 entries=0
 unreadable=0
 clipped=0
@@ -62,6 +70,13 @@ ${folders.map((folder, i) => 'scan ' + remotePath(folder) + ' ' + i).join('\n')}
 printf 'stats\\000%s\\000%s\\000%s\\000%s\\000%s\\000' "$truncated" "$unreadable" "$clipped" "$visited" "$missing_t3"`
   const { field, home, finish } = await exchange(host, script, 'scan')
   const roots = folders.map(folder => absolutePath(home, folder))
+  const aliases = new Map<string, string>()
+  for (const name of compare) {
+    const target = field()
+    if (!target) continue
+    if (!target.startsWith('/') || target.length > 4096 || target.split('/').includes('..')) throw new Error('Invalid folder')
+    aliases.set(absolutePath(home, name), target)
+  }
   const repositories: string[] = []
   const activity: Scan['activity'] = {}
   const missing = new Set<number>()
@@ -83,14 +98,16 @@ printf 'stats\\000%s\\000%s\\000%s\\000%s\\000%s\\000' "$truncated" "$unreadable
     const raw = field()
     const modified = count(253402300799)
     const path = posix.resolve('/', raw)
-    const inside = roots.some(root => {
+    const inside = roots.find(root => {
       const relative = posix.relative(root, path)
       const parts = relative ? relative.split('/') : []
       return parts.length <= depth && parts.every(name => !skip(name))
     })
     if (!raw.startsWith('/') || raw.length > 4096 || raw.split('/').includes('..') || !inside
       || repositories.length >= scanLimit) throw new Error('Invalid repository list')
-    if (label(path) && label(posix.basename(path)) && !/\p{Bidi_Control}/u.test(path)) {
+    if (label(path) && label(posix.basename(path))) {
+      const base = aliases.get(inside)
+      if (base) aliases.set(path, posix.join(base, posix.relative(inside, path)))
       repositories.push(path)
       activity[path] = modified * 1000
     }
@@ -101,6 +118,6 @@ printf 'stats\\000%s\\000%s\\000%s\\000%s\\000%s\\000' "$truncated" "$unreadable
   const visited = count(scanLimit)
   const missingT3 = !!count(1)
   finish()
-  return { home, repositories: repositories.sort((a, b) => a.localeCompare(b, 'en')), activity, missing,
+  return { home, aliases, repositories: repositories.sort((a, b) => a.localeCompare(b, 'en')), activity, missing,
     truncated, unreadable, clipped, visited, missingT3 }
 }

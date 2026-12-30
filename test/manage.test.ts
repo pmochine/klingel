@@ -116,3 +116,14 @@ test('edit prints the path and invokes the chosen editor directly, even to repai
   assert.equal(readFileSync(file, 'utf8'), '{broken')
   assert.equal((await cli({ ...env, EDITOR: 'missing' }, ['edit'])).code, 1)
 })
+
+test('The exact spelling resolves a move in an older file with case-only groups', async t => {
+  const { folder, env } = home(t)
+  const file = config(folder)
+  mkdirSync(dirname(file), { recursive: true })
+  const groups = [{ name: 'Print', projects: [{ name: 'Poster', path: '~/Print/Poster' }] }, { name: 'print', projects: [] }]
+  writeFileSync(file, JSON.stringify({ groups }))
+  assert.equal((await cli(env, ['move', 'Poster', 'PRINT'])).code, 1)
+  assert.equal((await cli(env, ['move', 'Poster', 'print'])).code, 0)
+  assert.equal(readSettings(file).settings.groups[1]!.projects[0]?.name, 'Poster')
+})

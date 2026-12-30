@@ -36,3 +36,16 @@ test('list asks the running server, path and open need exactly one match', async
   await assert.rejects(command('list', '', { settings: { groups: [] } }), /No projects yet/)
   assert.equal(opened.length, 1)
 })
+
+test('Human-readable lists keep returned labels, paths and chat fields on their own lines', async () => {
+  const sample = example()
+  await sample.overview.refresh()
+  const row = collect(sample.settings, sample.overview.snapshot())[0]!
+  const bad = 'Name\u202e\u001b\nTail'
+  row.group = row.name = row.path = bad
+  row.threads = [{ ...row.threads[0]!, title: bad, id: bad }]
+  const output = describe([row])
+  assert.equal(output.split('\n').length, 3)
+  assert.doesNotMatch(output, /\p{Bidi_Control}/u)
+  assert.ok(!output.includes('\u001b'))
+})

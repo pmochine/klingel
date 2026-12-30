@@ -183,3 +183,16 @@ test('A local home expanded by the shell gets a hint before the SSH scan', async
   const result = await cli(env, ['init', '--ssh', 'paint-box', join(folder, 'Studio')])
   assert.match(result.stderr, /quote.*'~\/Studio'/i)
 })
+
+test('The same remote disk through a different root cannot reveal a hidden project', async t => {
+  const { env, remote, file } = fakeMachines(t)
+  mkdirSync(join(remote, 'Studio', 'Sales', 'Orders', '.git'), { recursive: true })
+  symlinkSync('Studio', join(remote, 'Shortcut'))
+  const setup = ['init', '--ssh', 'print-box', '--yes']
+  assert.equal((await cli(env, [...setup, '~/Shortcut'])).code, 0)
+  assert.equal((await cli(env, ['hide', 'Orders'])).code, 0)
+  const hidden = readFileSync(file, 'utf8')
+  const result = await cli(env, [...setup, '~/Studio'])
+  assert.match(result.stdout, /Nothing new/)
+  assert.equal(readFileSync(file, 'utf8'), hidden)
+})

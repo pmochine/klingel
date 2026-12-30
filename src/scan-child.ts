@@ -1,4 +1,5 @@
 import { statSync } from 'node:fs'
+import { canonical } from './paths.ts'
 import { findRepositories, scanLimit } from './scan.ts'
 
 const [, , root, depth] = process.argv
@@ -10,4 +11,6 @@ if (process.send && root && depth) {
   } catch {
     process.send(null)
   }
+} else if (process.send) {
+  process.once('message', (paths: string[]) => process.send?.(paths.map(canonical)))
 }

@@ -76,7 +76,12 @@ export function record(value: unknown): value is Record<string, unknown> {
 }
 
 export function label(value: unknown): value is string {
-  return typeof value === 'string' && value.trim().length > 0 && !/\p{Cc}/u.test(value)
+  return typeof value === 'string' && value.trim().length > 0 && !/[\p{Cc}\p{Cs}\p{Bidi_Control}]/u.test(value)
+}
+
+/** Dynamic fields in terminal output must stay on their own line. */
+export function clean(text: string) {
+  return text.replace(/[\p{Cc}\p{Bidi_Control}]/gu, '?')
 }
 
 function require_(condition: unknown, message: string): asserts condition {
@@ -140,7 +145,7 @@ function validate(value: unknown): asserts value is Settings {
     value.machines.forEach((machine: unknown, i) => {
       const where = `machines[${i}]`
       require_(record(machine) && label(machine.name) && machine.name.length <= 120
-        && machine.name === machine.name.trim() && !/\p{Bidi_Control}/u.test(machine.name), where + '.name is invalid')
+        && machine.name === machine.name.trim(), where + '.name is invalid')
       require_(!used.has(fold(machine.name)), where + '.name must be unique and cannot be "local"')
       used.add(fold(machine.name))
       if (machine.via === 't3') {

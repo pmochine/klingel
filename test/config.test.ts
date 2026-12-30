@@ -69,3 +69,10 @@ test('A shell without an agent is quiet, an agent in an unknown state stays unkn
   assert.equal(state({ agent: 'claude', agent_status: 'unknown' }), null)
   assert.equal(state({ agent_status: 'unknown' }, { agent: 'claude', agent_status: 'working' }), 'working')
 })
+
+test('Configuration labels and paths reject text direction overrides', () => {
+  const unsafe = 'Garden\u202eColors'
+  for (const [name, path] of [[unsafe, '/example'], ['Plants', '/example/' + unsafe]]) {
+    assert.throws(() => parseSettings(JSON.stringify({ groups: [{ name: 'Shop', projects: [{ name, path }] }] })))
+  }
+})

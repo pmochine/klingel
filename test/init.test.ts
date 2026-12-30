@@ -37,7 +37,7 @@ test('Planning only adds, keeps hand work and separates folders with the same na
   ] } as Settings
   const found = ['/one/clients/site', '/one/clients/shop', '/two/clients/app']
   const { draft, additions } = plan(settings, found)
-  assert.deepEqual(additions.map(item => item.group + '/' + item.name), ['clients/shop', 'two/clients/app'])
+  assert.deepEqual(additions.map(item => item.group + '/' + item.name), ['clients/shop', 'two clients/app'])
   assert.deepEqual(draft.groups[0]?.projects[0], settings.groups[0]?.projects[0])
   assert.equal((draft as Settings & { note: string }).note, 'keep')
   assert.equal(settings.groups[0]?.projects.length, 1)
@@ -99,4 +99,44 @@ test('init previews without a terminal, writes with --yes and only adds afterwar
   assert.match(broken.stderr, /Invalid configuration/)
   assert.equal(readFileSync(file, 'utf8'), '{ broken')
   assert.equal((await cli(env, ['init', 'nowhere'])).code, 1)
+})
+
+test('A renamed or hidden project stays the same through a symlink, its target and a second alias', async t => {
+  const { folder, env } = home(t)
+  const file = join(folder, relative(homedir(), configPath))
+  const drive = join(folder, 'Disk', 'Studio')
+  for (const name of ['Catalog', 'Old']) repository(join(drive, name))
+  for (const name of ['Work', 'Link']) symlinkSync(drive, join(folder, name))
+  const settings = { groups: [{ name: 'Prints', initName: 'Work', projects: [
+    { name: 'Books', path: '~/Work/Catalog' }, { name: 'Private', path: '~/Work/Old', hidden: true },
+  ] }] }
+  saveSettings(file, null, settings)
+  const again = await cli(env, ['init', 'Work', 'Disk/Studio', 'Link', '--yes'])
+  assert.equal(again.code, 0)
+  assert.deepEqual(readSettings(file).settings, settings)
+  repository(join(drive, 'Paper'))
+  const extra = await cli(env, ['init', 'Link', 'Work', '--yes'])
+  assert.match(extra.stdout, /1 new project /)
+  assert.deepEqual(readSettings(file).settings.groups.flatMap(group => group.projects.map(p => p.name)),
+    ['Books', 'Private', 'Paper'])
+})
+
+test('Automatic groups keep case variants distinct without ambiguous CLI names or path separators', () => {
+  const sources = ['/one/Shop/Sale', '/two/shop/Cards', '/three/Shop/Prints', '/Shop/Art']
+  const { draft } = plan({ groups: [] }, sources)
+  const names = draft.groups.map(group => group.name.toLowerCase())
+  assert.equal(new Set(names).size, sources.length)
+  assert.ok(names.every(name => !name.includes('/')))
+  assert.deepEqual(plan(draft, sources).additions, [])
+})
+
+test('An abandoned temporary file from the same PID cannot block later atomic writes', t => {
+  const { folder } = home(t)
+  const file = join(folder, 'catalog')
+  const old = `${file}.${process.pid}.tmp`
+  writeFileSync(old, 'unrelated')
+  saveSettings(file, null, { groups: [] })
+  saveSettings(file, readSettings(file).raw, { groups: [{ name: 'Sale', projects: [] }] })
+  assert.equal(readSettings(file).settings.groups[0]!.name, 'Sale')
+  assert.equal(readFileSync(old, 'utf8'), 'unrelated')
 })

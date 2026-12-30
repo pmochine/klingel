@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { draftLink, threadLink } from '../public/links.js'
-import { catalog, fold, machineFor, readSettings, record, type Settings } from './config.ts'
+import { catalog, clean, fold, machineFor, readSettings, record, type Settings } from './config.ts'
 import { requireFolder } from './disk.ts'
 import { readSession } from './herdr.ts'
 import { commandName, defaultPort, initCommand } from './meta.ts'
@@ -29,15 +29,15 @@ export function describe(rows: Row[]) {
   const lines: string[] = []
   let group = ''
   for (const row of rows) {
-    if (row.group !== group) lines.push((lines.length ? '\n' : '') + (group = row.group))
+    if (row.group !== group) lines.push((lines.length ? '\n' : '') + clean(group = row.group))
     const machine = row.machine ? ' · ' + row.machine : ''
     const pending = row.machine && row.t3.status === 'pending' ? ' · checking' : ''
     const old = row.t3.status === 'stale' ? ' · stale' : ''
     const offline = row.t3.problem === 'missing' ? (row.machine ? ' · t3 not found in the SSH session PATH' : ' · t3 not found on PATH')
       : row.t3.problem === 'approval' ? ` · start ${commandName} to sign in to T3 Code`
       : row.t3.problem === 'disconnected' ? ' · not connected' : row.machine && row.t3.status === 'unavailable' ? ' · offline' : ''
-    lines.push(`  ${row.name}${machine} · ${row.state ? words[row.state] : 'unknown'}${old}${offline}${pending} · ${row.machine ? row.path : shortPath(row.path)}`)
-    for (const thread of row.threads) lines.push(`    chat "${thread.title}" · ${thread.id}`)
+    lines.push(clean(`  ${row.name}${machine} · ${row.state ? words[row.state] : 'unknown'}${old}${offline}${pending} · ${row.machine ? row.path : shortPath(row.path)}`))
+    for (const thread of row.threads) lines.push(clean(`    chat "${thread.title}" · ${thread.id}`))
   }
   return lines.join('\n')
 }
