@@ -1,0 +1,46 @@
+{
+  "name": "klingel",
+  "productName": "Klingel",
+  "version": "0.1.0",
+  "description": "Every project has a name on the door. Klingel shows you who's ringing. An unofficial companion for T3 Code.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pmochine/klingel.git"
+  },
+  "homepage": "https://github.com/pmochine/klingel#readme",
+  "bugs": "https://github.com/pmochine/klingel/issues",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "os": [
+    "darwin",
+    "linux"
+  ],
+  "bin": {
+    "klingel": "dist/main.js"
+  },
+  "files": [
+    "dist",
+    "public",
+    "CHANGELOG.md",
+    "SECURITY.md"
+  ],
+  "scripts": {
+    "start": "node src/main.ts",
+    "demo": "node src/main.ts --demo",
+    "check": "tsc --noEmit && oxlint --deny-warnings src public test scripts",
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
+    "test": "node --test test/*.test.ts",
+    "browser": "node test/browser.ts",
+    "icons": "node scripts/icons.ts"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "oxlint": "1.100.0",
+    "playwright": "1.66.1",
+    "typescript": "7.1.2"
+  }
+}

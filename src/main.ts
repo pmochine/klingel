@@ -1,0 +1,116 @@
+#!/usr/bin/env node
+import { homedir } from 'node:os'
+import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
+import { command } from './cli.ts'
+import { ConfigError, readSettings } from './config.ts'
+import { demo } from './demo.ts'
+import { init } from './init.ts'
+import { watched } from './live.ts'
+import { logger } from './log.ts'
+import { commandName, configPath, defaultPort, initCommand, productName, version } from './meta.ts'
+import { shortPath } from './paths.ts'
+import { serve } from './server.ts'
+import { findProgram, install, uninstall } from './service.ts'
+
+const usage = 'Usage:\n' + [
+  ['[--port <number>]', 'start the page on 127.0.0.1'],
+  ['--demo', 'start with invented projects'],
+  ['init [folder...] [--yes]', 'find git repositories and add them'],
+  ['list [query] [--json]', 'projects and who is waiting'],
+  ['path <name>', 'folder of one project'],
+  ['open <name> [--herdr]', 'open one project'],
+  ['service install|uninstall', 'run at login (macOS)'],
+  ['--version', ''],
+].map(([args, text]) => `  ${commandName} ${args!.padEnd(28)}${text}`.trimEnd()).join('\n')
+
+class UsageError extends Error {}
+
+async function start(flags: { demo?: boolean, port?: string, log?: string }) {
+  const port = flags.port === undefined ? undefined : Number(flags.port)
+  if (port !== undefined && !(Number.isInteger(port) && port >= 0 && port <= 65535)) throw new UsageError()
+  const log = logger(flags.log)
+  process.on('uncaughtException', () => {
+    log('crash')
+    process.exit(1)
+  })
+  const live = flags.demo ? (state => () => state)(demo()) : watched(configPath, log)
+  // The demo ignores the user's configuration, including its port.
+  const listen = port ?? (flags.demo ? defaultPort : live().settings.port ?? defaultPort)
+  const server = await serve({ live, port: listen, demo: flags.demo, log }).catch(error => {
+    if (error.code !== 'EADDRINUSE') throw error
+    throw new Error(`Port ${listen} is in use. Is it already running? Choose another one with --port.`)
+  })
+  log('start')
+  if (!flags.demo) {
+    if (!live().settings.groups.length) console.log(`No projects yet (${shortPath(configPath)}). Run: ${initCommand}`)
+    if (!findProgram('t3', process.env.PATH ?? '')) console.log('The t3 command is not on your PATH. Projects are listed without chat status.')
+  }
+  // The address comes last, so it is the line one sees.
+  const address = server.address()
+  if (address && typeof address !== 'string') console.log(`${productName}${flags.demo ? ' demo' : ''}: http://127.0.0.1:${address.port}`)
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    process.once(signal, () => {
+      server.close(() => log('stopped'))
+      server.closeAllConnections()
+    })
+  }
+}
+
+async function service(action: string | undefined) {
+  if (action !== 'install' && action !== 'uninstall') throw new UsageError()
+  const target = {
+    home: homedir(), platform: process.platform, uid: process.getuid?.() ?? 0, node: process.execPath,
+    script: fileURLToPath(import.meta.url), searchPath: process.env.PATH ?? '',
+  }
+  if (action === 'uninstall') {
+    await uninstall(target)
+    console.log('Service removed. Your configuration stays.')
+    return
+  }
+  const { settings } = readSettings()
+  const programs = ['t3', ...(settings.herdr ? ['herdr'] : []), ...(settings.cmux ? ['cmux'] : [])]
+  await install(target, programs)
+  console.log(`Service installed: http://127.0.0.1:${settings.port ?? defaultPort}`)
+}
+
+async function main(argv: string[]) {
+  let parsed
+  try {
+    parsed = parseArgs({
+      args: argv, allowPositionals: true,
+      options: {
+        demo: { type: 'boolean' }, port: { type: 'string' }, log: { type: 'string' }, yes: { type: 'boolean' },
+        json: { type: 'boolean' }, herdr: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+        version: { type: 'boolean', short: 'v' },
+      },
+    })
+  } catch {
+    throw new UsageError()
+  }
+  const { values, positionals: [name, ...rest] } = parsed
+  if (values.help) return console.log(usage)
+  if (values.version) return console.log(version)
+  const allowed: Record<string, string[]> = {
+    start: ['demo', 'port', 'log'], init: ['yes'], list: ['json'], path: [], open: ['herdr'], service: [],
+  }
+  const known = allowed[name ?? 'start']
+  if (!known || Object.keys(values).some(flag => !known.includes(flag))) throw new UsageError()
+  if (!name) return start(values)
+  if (name === 'init') return init(rest, values.yes === true)
+  if (name === 'service') {
+    if (rest.length !== 1) throw new UsageError()
+    return service(rest[0])
+  }
+  const text = rest.join(' ')
+  if (name !== 'list' && !text) throw new UsageError()
+  console.log(await command(name as 'list' | 'path' | 'open', text, values))
+}
+
+try {
+  await main(process.argv.slice(2))
+} catch (error) {
+  if (error instanceof UsageError) console.error(usage)
+  else console.error(error instanceof ConfigError || error instanceof Error ? error.message : 'Failed')
+  process.exitCode = error instanceof UsageError ? 2 : 1
+}
