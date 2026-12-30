@@ -22,45 +22,47 @@ export function checkMounted(available: typeof folderAvailable) {
 
 // A sleeping network mount can pin a stat call even after a timeout. Isolate
 // probes from Node's filesystem pool and never wait for a stuck process to exit.
-const running = new Map<string, Promise<boolean>>()
-const stuck = new Set<string>()
+const running = new Map<string, { path: string, result: Promise<boolean>, stalled: boolean }>()
 
 export function folderAvailable(path: string): Promise<boolean> {
-  const prior = running.get(path)
-  if (prior) return prior
   const mount = mountPoint(path) ?? path
-  if (stuck.has(mount) || running.size >= 16) return Promise.resolve(false)
+  const prior = running.get(mount)
+  if (prior) {
+    // Even simultaneous clicks on different folders can pin only one probe
+    // on a shared drive. A missing folder says nothing about its siblings.
+    if (prior.path === path || prior.stalled) return prior.result
+    return prior.result.then(() => folderAvailable(path))
+  }
+  if (running.size >= 16) return Promise.resolve(false)
   let resolve!: (online: boolean) => void
-  const promise = new Promise<boolean>(done => { resolve = done })
-  running.set(path, promise)
+  const result = new Promise<boolean>(done => { resolve = done })
+  const check = { path, result, stalled: false }
+  running.set(mount, check)
   function probe(program: string) {
     let child: ChildProcess
     try {
       child = spawn(program, ['-d', path], { cwd: '/', shell: false, stdio: 'ignore' })
     } catch {
-      running.delete(path)
+      running.delete(mount)
       resolve(false)
       return
     }
-    let timedOut = false
     const timer = setTimeout(() => {
       // Keep the settled promise until close. Even SIGKILL may have to wait
       // for an uninterruptible filesystem operation on this drive.
-      timedOut = true
-      stuck.add(mount)
+      check.stalled = true
       child.kill('SIGKILL')
       child.unref()
       resolve(false)
     }, 1_500)
     function finish(code: number | null) {
       clearTimeout(timer)
-      if (timedOut) stuck.delete(mount)
-      running.delete(path)
+      running.delete(mount)
       resolve(code === 0)
     }
     child.once('close', finish)
     child.once('error', (error: NodeJS.ErrnoException) => {
-      if (timedOut) return
+      if (check.stalled) return
       child.off('close', finish)
       clearTimeout(timer)
       if (error.code === 'ENOENT' && program !== 'test') probe('test')
@@ -68,7 +70,7 @@ export function folderAvailable(path: string): Promise<boolean> {
     })
   }
   probe(process.platform === 'darwin' ? '/bin/test' : '/usr/bin/test')
-  return promise
+  return result
 }
 
 export async function requireFolder(path: string) {

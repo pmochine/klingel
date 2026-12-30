@@ -60,3 +60,19 @@ test('Failed probe starts release their slots and a missing system test can use 
   assert.equal(await folderAvailable('/ready'), true)
   assert.equal(programs.at(-1), 'test')
 })
+
+test('Concurrent checks on one stalled volume leave other drives available', async t => {
+  const hung: EventEmitter[] = []
+  probes(t, (child, _, path) => {
+    if (path.startsWith('/Volumes/Blue/')) hung.push(child)
+    else child.emit('close', path.endsWith('gone') ? 1 : 0)
+  })
+  const waiting = Array.from({ length: 20 }, (_, i) => folderAvailable('/Volumes/Blue/Book' + i))
+  await Promise.resolve()
+  t.mock.timers.tick(2_000)
+  assert.ok((await Promise.all(waiting)).every(value => !value))
+  const other = await Promise.all([folderAvailable('/Volumes/Gold/gone'), folderAvailable('/Volumes/Gold/Book')])
+  for (const child of hung) child.emit('close', 1)
+  assert.deepEqual(other, [false, true])
+  assert.equal(hung.length, 1)
+})
