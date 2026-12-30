@@ -23,6 +23,16 @@ const product = document.querySelector('h1')?.textContent ?? ''
 const groups = element('groups')
 const notice = element('notice')
 const reset = element('reset')
+// WebKit on macOS can skip buttons and selects when tabbing without an explicit tab stop.
+for (const control of document.querySelectorAll('button, select')) control.setAttribute('tabindex', '0')
+
+function makeButton() {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.tabIndex = 0
+  return button
+}
+
 const phone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 const mac = navigator.platform.startsWith('Mac') && !phone
 // From a home screen app only t3code links are sure to open T3 Code and not a browser.
@@ -148,8 +158,7 @@ function rowLink(project) {
 
 /** @param {ProjectView} project @param {'t3' | 'herdr'} place */
 function quickAction(project, place) {
-  const button = document.createElement('button')
-  button.type = 'button'
+  const button = makeButton()
   button.className = 'quick'
   button.dataset.key = place + '-' + project.id
   button.title = place === 't3' ? t('newChat') : t('openHerdr')
@@ -163,7 +172,7 @@ function quickAction(project, place) {
 function projectRow(project) {
   const only = project.threads.length === 1 ? project.threads[0] : undefined
   const href = rowLink(project)
-  const row = href ? document.createElement('a') : document.createElement('button')
+  const row = href ? document.createElement('a') : makeButton()
   row.className = 'row'
   row.dataset.key = project.id
   row.dataset.state = project.state ?? 'unknown'
@@ -218,8 +227,7 @@ function projectRow(project) {
  */
 function chatElement(project, thread) {
   if (data?.demo) {
-    const button = document.createElement('button')
-    button.type = 'button'
+    const button = makeButton()
     button.addEventListener('click', () => demoChat(button, project, thread))
     return { node: button, open: true }
   }
@@ -275,6 +283,7 @@ function showChats(project) {
     const link = document.createElement('a')
     link.className = 'choice'
     link.href = phoneLink(project)
+    link.tabIndex = 0
     link.dataset.key = 'new-' + project.id
     link.append(icon('plus'), t('newChat'))
     chats.append(link)
@@ -294,8 +303,7 @@ function laneOf(group) {
 /** @param {Group} group */
 function laneRow(group) {
   const lane = laneOf(group)
-  const row = document.createElement('button')
-  row.type = 'button'
+  const row = makeButton()
   row.className = 'lane-row'
   row.dataset.key = 'lane-' + group.name
   row.dataset.state = lane

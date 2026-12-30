@@ -37,10 +37,15 @@ export async function checkThemes(page: Page, origin: string) {
   const mode = page.locator('#mode')
   const palette = page.locator('#palette')
   const scheme = (value: string) => page.waitForFunction(value => document.documentElement.dataset.scheme === value, value)
-  await button.focus()
+  await page.keyboard.press('Tab')
+  assert.ok(await button.evaluate(node => node === document.activeElement))
   await page.keyboard.press('Enter')
   assert.equal(await mode.inputValue(), 'system')
   assert.equal(await palette.inputValue(), 'original')
+  for (const id of ['language', 'mode', 'palette']) {
+    await page.keyboard.press('Tab')
+    assert.equal(await page.evaluate(() => document.activeElement?.id), id)
+  }
   await page.emulateMedia({ colorScheme: 'dark' })
   await scheme('dark')
   let minimum = Infinity

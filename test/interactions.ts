@@ -56,7 +56,13 @@ export async function checkDialogs(page: Page, origin: string, mobile: boolean) 
 
   // Only the keyboard opens this chat. A refresh replaces its opener before Escape.
   const next = page.locator('.row').nth(1)
-  await next.focus()
+  await page.keyboard.press('/')
+  await page.keyboard.type('Studio')
+  await page.keyboard.press('Tab') // Group
+  await page.keyboard.press('Tab') // First project
+  if (!mobile) await page.keyboard.press('Tab') // New chat
+  await page.keyboard.press('Tab')
+  assert.ok(await next.evaluate(node => document.activeElement === node))
   await page.keyboard.press('Enter')
   await demo.waitFor()
   await next.evaluate(node => {
