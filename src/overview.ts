@@ -1,7 +1,7 @@
 import { hash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { Group, Project } from './config.ts'
-import { folderAvailable } from './disk.ts'
+import { checkMounted, folderAvailable, mountPoint } from './disk.ts'
 import { matches, readSession, type Workspace } from './herdr.ts'
 import type { Target } from './open.ts'
 import { projectKey } from './paths.ts'
@@ -69,7 +69,7 @@ function interleave<T>(samples: Map<string, T>) {
   }
   const counts = new Map<string, number>()
   const ranked = entries.map(entry => {
-    const drive = entry[0].split('/')[root.length] ?? ''
+    const drive = mountPoint(entry[0]) ?? entry[0].split('/')[root.length] ?? ''
     const rank = counts.get(drive) ?? 0
     counts.set(drive, rank + 1)
     return { entry, rank }
@@ -158,16 +158,16 @@ export function createOverview(groups: Group[], sources: Sources = { readThreads
 
   let pending: Promise<void> | undefined
   let started: number | undefined
-  async function localRead(path: string) {
-    if (available && !await available(path)) throw new SourceError('disconnected')
-    return sources.readThreads(path)
-  }
-
   function refreshLocal() {
     if (!pending && (started === undefined || now() - started >= 14_000)) {
       started = now()
+      const check = available && checkMounted(available)
+      async function localRead(path: string) {
+        if (check && !await check(path)) throw new SourceError('disconnected')
+        return sources.readThreads(path)
+      }
       pending = Promise.all([
-        update(interleave(threads), available ? localRead : sources.readThreads, now),
+        update(interleave(threads), check ? localRead : sources.readThreads, now),
         update(sessions, sources.readSession, now),
       ]).then(() => { pending = undefined })
     }

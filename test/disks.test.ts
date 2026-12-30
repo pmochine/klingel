@@ -98,6 +98,35 @@ test('A slow drive leaves other drives responsive. A reconnected drive recovers 
   assert.equal(first().t3.status, 'ok')
 })
 
+test('A sleeping mount with a hundred entries takes one probe and cannot starve the other drives', async () => {
+  let release = () => {}
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const paths = [
+    ...Array.from({ length: 100 }, (_, i) => '/Volumes/Gold/project' + i),
+    '/Volumes/Green/art', '/examples/shop',
+  ]
+  const projects = paths.map((path, i) => ({ name: 'Project ' + i, path }))
+  const probes: string[] = []
+  const reads: string[] = []
+  const overview = createOverview(catalog({ groups: [{ name: 'Design', projects }] }), {
+    async readThreads(path) { reads.push(path); return parseThreads([thread]) },
+    async readSession() { return [] },
+    async available(path) {
+      probes.push(path)
+      if (path.startsWith('/Volumes/Gold')) { await gate; return false }
+      return true
+    },
+  })
+  const updating = overview.refresh()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(reads.sort(), ['/Volumes/Green/art', '/examples/shop'])
+  assert.equal(overview.snapshot().groups[0]!.projects.at(-2)!.state, 'needs_input')
+  release()
+  await updating
+  assert.deepEqual(probes.filter(path => path.startsWith('/Volumes/Gold')), ['/Volumes/Gold'])
+  assert.equal(overview.snapshot().groups[0]!.projects.filter(row => row.t3.problem === 'disconnected').length, 100)
+})
+
 test('Changing the mount path keeps edits, hidden entries, group and project IDs from T3', async t => {
   const { folder, env, configure, file } = fakeMachines(t)
   const old = join(folder, 'Disk')
