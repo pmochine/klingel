@@ -212,7 +212,7 @@ async function inspect(browser: Browser, width: number, colorScheme: 'dark' | 'l
   try {
     const url = addressOf(mounted)
     const trial = await context(browser, url, options, errors)
-    await checkDisks(trial.page, url, disk, mobile)
+    await checkDisks(trial.page, url, disk, mobile, colorScheme === 'light')
     await checkLayout(trial.page, touch)
     await trial.created.close()
   } finally {

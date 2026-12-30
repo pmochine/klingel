@@ -150,6 +150,24 @@ test('Subprocesses get literal arguments, output and run time are limited', asyn
   await assert.rejects(readJson('/sample/no-such-program', []), { problem: 'missing' })
 })
 
+test('Even a long local read gets a full pause before the next poll', async () => {
+  let now = 0
+  let reads = 0
+  const overview = createOverview(groups, {
+    async readThreads() { reads++; return parseThreads([]) },
+    async readSession() { now += 20_000; return [] },
+  }, () => now)
+  await overview.refresh()
+  assert.equal(reads, 2)
+  await overview.get()
+  now += 13_999
+  await overview.refresh()
+  assert.equal(reads, 2)
+  now++
+  await overview.refresh()
+  assert.equal(reads, 4)
+})
+
 test('While a source is slow, links and time are kept', async () => {
   let now = Date.parse(row.updatedAt)
   let finish = () => {}

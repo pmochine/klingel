@@ -58,6 +58,13 @@ test('A disk disappears between polls. Neither the page nor CLI can open, even w
   assert.equal(renamed.name, 'Offers')
   assert.deepEqual(renamed.threads, before.threads)
   assert.equal(existsSync(app), false)
+  renameSync(disk + ' unplugged', disk)
+  assert.equal(await check(), true)
+  const restored = (await settled(origin)).data.groups[0].projects[0]
+  assert.equal(restored.state, 'needs_input')
+  assert.equal(restored.t3.asOf, before.t3.asOf)
+  assert.equal(restored.draft, before.draft)
+  assert.equal(existsSync(app), false)
 })
 
 test('A slow drive leaves other drives responsive. A reconnected drive recovers without restart', async t => {

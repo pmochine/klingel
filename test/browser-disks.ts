@@ -40,15 +40,12 @@ export function diskExample(single: boolean) {
     live: fixed(settings, overview),
     poll,
     unplug: () => renameSync(disk, disk + ' out'),
-    async reconnect() {
-      renameSync(disk + ' out', disk)
-      await poll()
-    },
+    reconnect: () => renameSync(disk + ' out', disk),
     remove: () => rmSync(root, { force: true, recursive: true }),
   }
 }
 
-export async function checkDisks(page: Page, url: string, disk: ReturnType<typeof diskExample>, mobile: boolean) {
+export async function checkDisks(page: Page, url: string, disk: ReturnType<typeof diskExample>, mobile: boolean, betweenPolls: boolean) {
   const opens: string[] = []
   page.on('request', request => { if (request.url().endsWith('/api/open')) opens.push(request.url()) })
   await page.goto(url)
@@ -81,11 +78,20 @@ export async function checkDisks(page: Page, url: string, disk: ReturnType<typeo
   assert.match(await waiting.innerText(), /Status unknown/i)
   assert.doesNotMatch(await waiting.innerText(), /all answered/i)
   if (mobile) await page.locator('.lane-row').tap()
-  await row.click()
+  const check = () => page.waitForResponse('**/api/connected/*')
+  await Promise.all([check(), row.click()])
   await chooser.getByText('Weekend sale').waitFor()
   assert.equal(await chooser.locator('.choice, a').count(), 0)
-  await disk.reconnect()
-  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  if (betweenPolls) {
+    await page.keyboard.press('Escape')
+    await chooser.waitFor({ state: 'hidden' })
+    disk.reconnect()
+    await Promise.all([check(), mobile ? row.tap() : row.press('Enter')])
+  } else {
+    disk.reconnect()
+    await disk.poll()
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  }
   await chooser.locator('a.chat').waitFor()
   assert.equal(await chooser.locator('a.chat').getAttribute('href'), 't3code://threads/store/sale')
   await page.keyboard.press('Escape')

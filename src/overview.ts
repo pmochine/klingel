@@ -138,7 +138,7 @@ export function createOverview(groups: Group[], sources: Sources = { readThreads
     const sample = samples.get(project.path)!
     const session = project.session ? sessions.get(project.session) : undefined
     const workspaces = session?.value?.filter(ws => matches(project, ws))
-    const updating = machine ? sample.checkingSince !== undefined : !!pending && time - started! < 10_000
+    const updating = machine ? sample.checkingSince !== undefined : !!pending && time - lastPoll! < 10_000
     const disconnected = sample.failed === 'disconnected' || sample.failed === 'approval'
     const states: State[] = [sample.value?.state ?? null]
     if (session) states.push(...(workspaces ? workspaces.map(ws => ws.state) : [null]))
@@ -159,10 +159,10 @@ export function createOverview(groups: Group[], sources: Sources = { readThreads
 
   const local = new AbortController()
   let pending: Promise<void> | undefined
-  let started: number | undefined
+  let lastPoll: number | undefined
   function refreshLocal() {
-    if (!pending && (started === undefined || now() - started >= 14_000)) {
-      started = now()
+    if (!pending && (lastPoll === undefined || now() - lastPoll >= 14_000)) {
+      lastPoll = now()
       const check = available && checkMounted(available)
       async function localRead(path: string) {
         if (check && !await check(path)) throw new SourceError('disconnected')
@@ -171,7 +171,10 @@ export function createOverview(groups: Group[], sources: Sources = { readThreads
       pending = Promise.all([
         update(interleave(threads), check ? localRead : sources.readThreads, now, local.signal),
         update(sessions, sources.readSession, now, local.signal),
-      ]).then(() => { pending = undefined })
+      ]).then(() => {
+        lastPoll = now()
+        pending = undefined
+      })
     }
     return pending
   }
@@ -194,7 +197,7 @@ export function createOverview(groups: Group[], sources: Sources = { readThreads
   }
 
   async function get() {
-    const cold = started === undefined
+    const cold = lastPoll === undefined
     const running = refreshLocal()
     remotes.refresh()
     // Wait briefly for data on the first request, answer at once afterwards.
@@ -215,11 +218,11 @@ export function createOverview(groups: Group[], sources: Sources = { readThreads
     const target = locate(id)
     if (!target) return false
     const sample = threads.get(target.path)!
-    if (available && !await available(target.path)) {
-      sample.failed = 'disconnected'
-      return false
-    }
-    return sample.failed !== 'disconnected'
+    if (!available) return sample.failed !== 'disconnected'
+    const online = await available(target.path)
+    if (!online) sample.failed = 'disconnected'
+    else if (sample.failed === 'disconnected') sample.failed = undefined
+    return online
   }
 
   function stop({ keepRemotes = false } = {}) {

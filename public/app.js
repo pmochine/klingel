@@ -162,6 +162,13 @@ function unavailable(from, project) {
   void refresh()
 }
 
+/** @param {ProjectView} project */
+async function connected(project) {
+  const result = await fetch('/api/connected/' + project.id, { signal: AbortSignal.timeout(3000) })
+  if (!result.ok) throw new Error('Unavailable')
+  return (await result.json()).connected === true
+}
+
 /** @param {HTMLAnchorElement} link @param {ProjectView} project */
 function guard(link, project) {
   if (project.machine) return
@@ -171,11 +178,9 @@ function guard(link, project) {
     if (opening.has(project.id)) return
     opening.add(project.id)
     try {
-      const result = await fetch('/api/connected/' + project.id, { signal: AbortSignal.timeout(3000) })
-      if (!result.ok) throw new Error('Unavailable')
-      const status = await result.json()
+      const online = await connected(project)
       if (!link.isConnected || link.closest('dialog:not([open])')) return
-      if (status.connected !== true) return unavailable(link, project)
+      if (!online) return unavailable(link, project)
       location.assign(link.href)
     } catch {
       showToast(project.name, 'T3 Code', true)
@@ -269,10 +274,14 @@ function projectRow(project) {
     row.addEventListener('click', () => void openProject(row, project, project.opens))
   } else {
     row.setAttribute('aria-haspopup', 'dialog')
-    row.addEventListener('click', () => {
+    row.addEventListener('click', async () => {
       selected = project.id
       showChats(project)
       present(dialog, row)
+      if (!project.machine && offline(project) && await connected(project).catch(() => false)) {
+        if (loading) changedDuringRefresh = true
+        else void refresh()
+      }
     })
   }
   const name = identity(project)
