@@ -2,7 +2,7 @@ import { isolate, t } from './i18n.js'
 
 /** @import {Names} from '../src/names.ts' */
 /** @typedef {Names['groups'][number]} Group */
-/** @typedef {Group['projects'][number]} Entry */
+/** @typedef {Pick<Group, 'name' | 'id' | 'hidden'>} Entry */
 /** @typedef {{group: string, project?: string, revision: string}} Shortcut */
 
 /**
@@ -130,10 +130,8 @@ export function setupNames({ element, present, dismiss, changed, product }) {
         if (group && next.revision === shortcut.revision) {
           data = next
           if (!shortcut.project) return edit(from, group)
-          const items = group.projects.filter(item => item.name === shortcut.project && !item.hidden)
-          if (items.length === 1 && items[0]) return edit(from, items[0], group)
-          // Never guess between duplicate names.
-          find.value = shortcut.project
+          const project = group.projects.find(item => item.viewId === shortcut.project)
+          if (project) return edit(from, project, group)
         }
         present(manager, from)
       }

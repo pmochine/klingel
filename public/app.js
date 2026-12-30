@@ -549,7 +549,7 @@ document.addEventListener('keydown', event => {
     for (const group of data.groups) {
       const project = group.projects.find(item => item.id === key)
       if (project || key === 'lane-' + group.name || key === 'group-' + group.name) {
-        void names.open(from, data.demo, { revision: data.editRevision, group: group.name, project: project?.name })
+        void names.open(from, data.demo, { revision: data.editRevision, group: group.name, project: project?.id })
         break
       }
     }

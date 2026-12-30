@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import type { GroupEntry, ProjectEntry, Settings } from './config.ts'
+import { ordered, type GroupEntry, type ProjectEntry, type Settings } from './config.ts'
 import { updateEntry, type Changes } from './manage.ts'
+import { projectId as viewId } from './overview.ts'
+import { projectPath } from './paths.ts'
 
 // IDs belong to one revision. They reveal neither a folder nor an external project ID.
 const revisions = new WeakMap<Settings, string>()
@@ -21,12 +23,20 @@ function display(id: string, entry: GroupEntry | ProjectEntry) {
   return { id, name: entry.name, hidden: entry.hidden === true }
 }
 
+// Match the order of the normal list while keeping the original indexes for writing.
+function indexed<T extends GroupEntry | ProjectEntry>(entries: T[]) {
+  return ordered(entries.map((entry, index) => ({ entry, index, order: entry.order })))
+}
+
 export function names(settings: Settings, token: string) {
   return {
     token, revision: revision(settings),
-    groups: settings.groups.map((group, g) => ({
+    groups: indexed(settings.groups).map(({ entry: group, index: g }) => ({
       ...display(groupId(g), group),
-      projects: group.projects.map((project, p) => display(projectId(g, p), project)),
+      projects: indexed(group.projects).map(({ entry: project, index: p }) => ({
+        ...display(projectId(g, p), project),
+        viewId: group.hidden || project.hidden ? undefined : viewId(projectPath(project.path)),
+      })),
     })),
   }
 }

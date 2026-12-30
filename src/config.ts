@@ -134,7 +134,7 @@ export function readSettings(file = configPath): { settings: Settings, raw: stri
   }
 }
 
-function ordered<T extends Entry>(entries: T[]) {
+export function ordered<T extends { order?: number }>(entries: T[]) {
   return entries.toSorted((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity))
 }
 

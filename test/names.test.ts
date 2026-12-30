@@ -116,6 +116,8 @@ test('Only known IDs, short display names and visibility are accepted. Paths and
   const group = initial.groups[0]!
   assert.doesNotMatch(JSON.stringify(initial), /~\/|private|existing|path|reader@|order/)
   assert.equal(group.projects[1]?.hidden, true)
+  assert.equal(group.projects[1]?.viewId, undefined)
+  assert.notEqual(group.projects[0]?.viewId, initial.groups[1]!.projects[0]?.viewId)
   for (const body of ['', 'null', '[1]', '{', Buffer.from([0xff]), JSON.stringify({ id: sample.id, revision: sample.revision }),
     ...[
       { id: 'unknown' }, { id: null }, { id: '~/code/work/nib' }, { id: 'g99' },
@@ -160,7 +162,10 @@ test('One edit can rename, move and hide. Duplicate names, reset, show, reload a
   assert.equal(hidden.data.canEdit, true)
   assert.equal(hidden.data.editRevision, current.revision)
   await save(moved, { name: '   ', hidden: false })
-  assert.equal((await settled(origin)).data.groups[1].projects[0].name, 'nib')
+  const restored = (await settled(origin)).data.groups[1].projects[0]
+  assert.equal(restored.name, 'nib')
+  assert.equal(current.groups[1]!.projects[0]!.viewId, restored.id)
+  assert.equal(current.groups[1]!.projects[0]!.id, moved)
   await save(group.id, { name: 'Atelier', hidden: true })
   assert.equal((await settled(origin)).data.groups.length, 1)
   await save(group.id, { name: '', hidden: false })

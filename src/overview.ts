@@ -72,7 +72,7 @@ async function update<T>(samples: Map<string, Sample<T>>, read: (key: string) =>
   await Promise.all([worker(), worker(), worker()])
 }
 
-const projectId = (project: Project) => hash('sha256', project.path).slice(0, 20)
+export const projectId = (path: string) => hash('sha256', path).slice(0, 20)
 
 export function createOverview(groups: Group[], sources = { readThreads, readSession }, now = Date.now) {
   const threads = new Map<string, Sample<ThreadList>>()
@@ -96,7 +96,7 @@ export function createOverview(groups: Group[], sources = { readThreads, readSes
     const states: State[] = [sample.value?.state ?? null]
     if (session) states.push(...(workspaces ? workspaces.map(ws => ws.state) : [null]))
     return {
-      id: projectId(project),
+      id: projectId(project.path),
       name: project.name,
       state: priority(states),
       updatedAt: sample.value?.updatedAt ?? null,
@@ -144,7 +144,7 @@ export function createOverview(groups: Group[], sources = { readThreads, readSes
 
   /** Only visible projects can be opened. */
   function locate(id: string): Target | null {
-    const project = groups.flatMap(group => group.projects).find(item => projectId(item) === id)
+    const project = groups.flatMap(group => group.projects).find(item => projectId(item.path) === id)
     if (!project) return null
     const { path, session } = project
     const workspace = session && sessions.get(session)?.value?.find(ws => matches(project, ws))?.id

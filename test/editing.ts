@@ -179,4 +179,28 @@ export async function editByKeyboard(page: Page, origin: string) {
   await focus(page, '.row')
   assert.equal(writes, 3)
   assert.equal(await page.locator('#search').inputValue(), 'Violet')
+
+  // Two projects in the same group can have the same display name. F2 still edits the focused one.
+  const original = await page.locator('.row').getAttribute('data-key')
+  await key('/')
+  await page.keyboard.type('tidepool')
+  await key('Tab')
+  await key('Tab')
+  await key('F2')
+  await focus(page, '#edit-name')
+  await page.keyboard.type('Violet')
+  await key('Enter')
+  await page.locator('.row').nth(1).waitFor()
+  await focus(page, '.row')
+  await key('Tab') // New chat
+  await key('Tab')
+  assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement).dataset.key), original)
+  await key('F2')
+  await focus(page, '#edit-name')
+  await key('Backspace')
+  await key('Enter')
+  const restored = page.locator('.row').filter({ hasText: 'moss-cli' })
+  await restored.waitFor()
+  assert.equal(await restored.getAttribute('data-key'), original)
+  assert.equal(writes, 5)
 }
