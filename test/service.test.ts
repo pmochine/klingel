@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { serviceLabel } from '../src/meta.ts'
-import { agent, install, uninstall, type Service } from '../src/service.ts'
+import { agent, findProgram, install, uninstall, type Service } from '../src/service.ts'
 import { home } from './helpers.ts'
 
 // launchctl is always a stand-in here. No test touches the real one.
@@ -35,6 +35,25 @@ test('The agent uses absolute paths, restarts after a crash and escapes XML', as
   }
   await uninstall(service(folder, calls))
   assert.equal(existsSync(file), false)
+})
+
+test('Program lookup skips searchable directories with the same name', t => {
+  const { folder, bin, stub } = home(t)
+  mkdirSync(join(folder, 't3'))
+  stub('t3', '')
+  assert.equal(findProgram('t3', folder + ':' + bin), join(bin, 't3'))
+})
+
+test('A failed bootstrap leaves no new login file and preserves a previous one', async t => {
+  const { folder } = home(t)
+  const spec = service(folder, [])
+  const target = join(folder, 'Library/LaunchAgents', serviceLabel + '.plist')
+  const broken = { ...spec, script: '/sample/new.js', launchctl: async ([action]: string[]) => action === 'bootstrap' ? 1 : 113 }
+  await assert.rejects(install(broken), /could not load/)
+  assert.equal(existsSync(target), false)
+  const previous = readFileSync(await install(spec), 'utf8')
+  await assert.rejects(install(broken), /could not load/)
+  assert.equal(readFileSync(target, 'utf8'), previous)
 })
 
 test('No service on Linux or from the temporary npx cache', async t => {

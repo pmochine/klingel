@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { accessSync, constants, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { accessSync, constants, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { delimiter, dirname, isAbsolute, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { Settings } from './config.ts'
@@ -25,8 +25,9 @@ export function findProgram(name: string, searchPath: string) {
   for (const folder of searchPath.split(delimiter)) {
     if (!isAbsolute(folder)) continue
     try {
-      accessSync(join(folder, name), constants.X_OK)
-      return join(folder, name)
+      const path = join(folder, name)
+      accessSync(path, constants.X_OK)
+      if (statSync(path).isFile()) return path
     } catch { /* Try the next folder. */ }
   }
   return null
@@ -94,10 +95,16 @@ export async function install(service: Service, settings: Settings = { groups: [
   const target = file(service.home)
   mkdirSync(dirname(target), { recursive: true })
   mkdirSync(join(service.home, 'Library/Logs'), { recursive: true })
+  const previous = existsSync(target) ? readFileSync(target) : null
+  function save(data: string | Buffer) {
+    writeFileSync(target + '.tmp', data, { mode: 0o600 })
+    renameSync(target + '.tmp', target)
+  }
   await unload(service)
-  writeFileSync(target + '.tmp', plist(agent(service, programs)), { mode: 0o600 })
-  renameSync(target + '.tmp', target)
+  save(plist(agent(service, programs)))
   if (await (service.launchctl ?? launchctl)(['bootstrap', `gui/${service.uid}`, target]) !== 0) {
+    if (previous) save(previous)
+    else rmSync(target, { force: true })
     throw new Error('launchctl could not load ' + target)
   }
   return target
