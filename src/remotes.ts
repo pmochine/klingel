@@ -87,8 +87,8 @@ export function createRemotes(read = readMachine, now = Date.now, session?: T3Se
     let online = false
     for (const [path, sample] of remote.samples) {
       sample.checkingSince = undefined
-      if (results && !results.has(path)) continue
-      const result = results?.get(path) ?? failure
+      const result = results ? results.get(path) : failure
+      if (result === undefined) continue
       if (typeof result === 'string') {
         sample.failed = result
       } else {

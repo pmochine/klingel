@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { dirname, join, relative } from 'node:path'
 import { homedir } from 'node:os'
@@ -79,6 +79,7 @@ test('From stand-in t3 and herdr commands to the HTTP answer', async t => {
   configure(folder, { herdr: true, groups: [{ name: 'Business', session: 'k', projects: [{ name: 'kite', path }] }] })
   stub('herdr', `
     if (process.env.HERDR_SOCKET_PATH !== ${JSON.stringify(socket)}) process.exit(1)
+    if (process.argv.slice(2).join(' ') === 'workspace focus w1') process.exit(0)
     const result = {
       'workspace list': { workspaces: [{ workspace_id: 'w1', label: 'Sample', agent_status: 'working' }] },
       'pane list': { panes: [{ workspace_id: 'w1', cwd: ${JSON.stringify(path)}, agent_status: 'working' }] },
@@ -102,6 +103,12 @@ test('From stand-in t3 and herdr commands to the HTTP answer', async t => {
   assert.equal(project.inHerdr, true)
   assert.equal(project.threads[0].link, 'https://app.t3.codes/threads/sample/wave')
   assert.doesNotMatch(text, /Blue|Grey/)
+
+  const marker = join(folder, 'unneeded-read')
+  stub('t3', `require('node:fs').writeFileSync(${JSON.stringify(marker)}, '')`)
+  const result = await cli(env, ['open', 'kite', '--herdr'])
+  assert.equal(result.code, 0, result.stderr)
+  assert.equal(existsSync(marker), false)
 })
 
 test('The T3 0.1.18 no-match message can name a different spelling of the same folder', async t => {

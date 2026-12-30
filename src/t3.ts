@@ -156,10 +156,7 @@ async function connectT3(port: number | undefined, purpose: 'import' | 'linked',
       }, abort, budget)
       const rows = threads ? result.threads : result.projects
       if (!Array.isArray(rows) || rows.length > 100 || (threads && result.projectId !== args.projectId)) throw invalid()
-      for (const row of rows) {
-        if (threads && !record(row)) throw invalid()
-        accept(record(row) ? row : {})
-      }
+      for (const row of rows) accept(record(row) ? row : {})
       const next = result.nextCursor
       if (next === null) return
       if (!rows.length || typeof next !== 'number' || !Number.isSafeInteger(next) || next <= cursor) throw invalid()

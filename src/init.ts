@@ -10,7 +10,7 @@ import { resolveAliases, scanDepth, scanFolder, type Scan } from './scan.ts'
 import { ask, choose, folderQuestion, recent, type Ask } from './selection.ts'
 import { T3Session, type T3, type KnownProject } from './t3.ts'
 
-export { findRepositories, scanDepth } from './scan.ts'
+export { findRepositories } from './scan.ts'
 
 function groupFor(groups: GroupEntry[], folder: string, sibling: (project: ProjectEntry, group: GroupEntry) => boolean) {
   const holds = (group: GroupEntry) => group.projects.some(project => sibling(project, group))

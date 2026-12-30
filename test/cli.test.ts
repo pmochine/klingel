@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { collect, command, describe, find } from '../src/cli.ts'
+import { catalog } from '../src/config.ts'
 import { serve } from '../src/server.ts'
 import { example } from './example.ts'
 
 test('An exact name wins, groups are searched too', async () => {
   const sample = example()
   await sample.overview.refresh()
-  const rows = collect(sample.settings, sample.overview.snapshot())
+  const rows = collect(catalog(sample.settings), sample.overview.snapshot())
   assert.equal(rows.length, 45)
   assert.deepEqual(find(rows, 'STENCIL').map(row => row.path), ['/sample/p8'])
   assert.equal(find(rows, 'garden').length, 9)
@@ -40,7 +41,7 @@ test('list asks the running server, path and open need exactly one match', async
 test('Human-readable lists keep returned labels, paths and chat fields on their own lines', async () => {
   const sample = example()
   await sample.overview.refresh()
-  const row = collect(sample.settings, sample.overview.snapshot())[0]!
+  const row = collect(catalog(sample.settings), sample.overview.snapshot())[0]!
   const bad = 'Name\u202e\u001b\nTail'
   row.group = row.name = row.path = bad
   row.threads = [{ ...row.threads[0]!, title: bad, id: bad }]
@@ -52,7 +53,7 @@ test('Human-readable lists keep returned labels, paths and chat fields on their 
 
 test('One unreadable list does not label the computer offline', () => {
   const sample = example()
-  const row = collect(sample.settings, sample.overview.snapshot())[0]!
+  const row = collect(catalog(sample.settings), sample.overview.snapshot())[0]!
   row.machine = 'Desk'
   row.t3 = { status: 'unavailable', asOf: null, problem: 'unreachable' }
   assert.match(describe([row]), /Desk · unknown · could not read chats/)

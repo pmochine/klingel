@@ -119,15 +119,20 @@ test('Remote init previews, discovers several roots together and preserves chang
 test('A remote scan cannot introduce local entries, escape its roots or print raw diagnostics', async t => {
   const { stub, env, configure, file } = fakeMachines(t)
   configure({ groups: [], machines: [{ name: 'North', host: 'winter' }] })
-  for (const path of ['/other/shop', '/code/../shop', '/code/.secret/shop', '/code/a/b/c/d/shop', 'relative']) {
-    const text = ['K1', '/sample', 'repo', path, 'stats', '0', '0', 'end', ''].join('\0')
+  const scan = (path: string) => {
+    const text = ['K1', '/sample', '/code', 'repo', path, '1', 'stats', '0', '0', '0', '1', '0', 'end', ''].join('\0')
     stub('ssh', 'process.stdout.write(' + JSON.stringify(text) + ')')
-    const result = await cli(env, ['init', '--machine', 'North', '--yes', '/code'])
+    return cli(env, ['init', '--machine', 'North', '--yes', '/code'])
+  }
+  for (const path of ['/other/shop', '/code/../shop', '/code/.secret/shop', '/code/a/b/c/d/shop', 'relative']) {
+    const result = await scan(path)
     assert.equal(result.code, 1)
     assert.match(result.stderr, /Cannot scan North/)
     assert.doesNotMatch(result.stderr, /shop/)
     assert.deepEqual(readSettings(file).settings.groups, [])
   }
+  assert.equal((await scan('/code/shop')).code, 0)
+  assert.equal(readSettings(file).settings.groups[0]?.projects[0]?.path, '/code/shop')
 })
 
 test('SSH ignores warnings, recognizes unknown folders and never turns a tool failure into quiet', async t => {

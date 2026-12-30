@@ -45,7 +45,7 @@ test('Matching paths on different machines have distinct IDs, edit targets and v
   assert.equal(south?.opens, 't3')
   assert.equal(projectPath('~/code/a/', 'North'), '~/code/a')
   const overview = createOverview(groups)
-  const rows = collect(settings, overview.snapshot())
+  const rows = collect(groups, overview.snapshot())
   assert.deepEqual(rows.map(row => row.path), [path, path, path])
   assert.equal(new Set(rows.map(row => row.id)).size, 3)
   assert.equal(rows[0]?.id, projectId(path))

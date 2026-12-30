@@ -1,12 +1,11 @@
 import { readFile, stat } from 'node:fs/promises'
 import { catalog, parseSettings, readSettings, type Settings } from './config.ts'
-import { readSession } from './herdr.ts'
 import { saveSettings } from './init.ts'
 import type { Log } from './log.ts'
 import { createOverview, type Overview, type Sample } from './overview.ts'
 import { createRemotes } from './remotes.ts'
 import type { T3Session } from './t3.ts'
-import { readThreads, type ThreadList } from './threads.ts'
+import type { ThreadList } from './threads.ts'
 
 export interface Live {
   settings: Settings
@@ -27,7 +26,7 @@ export interface Snapshot extends Overview {
   setup: string | null
 }
 
-export function fixed(settings: Settings, overview = createOverview(catalog(settings), { readThreads, readSession })): () => Live {
+export function fixed(settings: Settings, overview = createOverview(catalog(settings))): () => Live {
   const live = { settings, overview, configError: false }
   return () => live
 }
@@ -39,7 +38,7 @@ export function watched(file: string, log: Log, session?: T3Session) {
   function load({ settings, raw }: ReturnType<typeof readSettings>): Live {
     return {
       settings, configError: false,
-      overview: createOverview(catalog(settings), { readThreads, readSession }, Date.now, remotes, history),
+      overview: createOverview(catalog(settings), undefined, Date.now, remotes, history),
       editor: { memory: false, save: draft => saveSettings(file, raw, draft) },
     }
   }

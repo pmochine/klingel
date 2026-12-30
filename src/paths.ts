@@ -7,18 +7,16 @@ export function canonical(path: string) {
     return realpathSync.native(path)
   } catch {
     // Folders that are not mounted right now stay in the overview.
-    return normalize(path).replace(/(?<=.)\/$/, '')
+    return projectPath(path)
   }
 }
 
 // Resolve other machines' paths lexically. Never consult this computer's home or filesystem.
 export function projectPath(path: string, machine?: string) {
-  if (machine) {
-    const remote = normalize(path).replace(/(?<=.)\/$/, '')
-    return remote === '~' ? '~/' : remote
-  }
   // Resolving symlinks here would touch every disk on each page request or edit.
-  return normalize(path.startsWith('~/') ? join(homedir(), path.slice(2)) : path).replace(/(?<=.)\/$/, '')
+  const value = !machine && path.startsWith('~/') ? join(homedir(), path.slice(2)) : path
+  const key = normalize(value).replace(/(?<=.)\/$/, '')
+  return machine && key === '~' ? '~/' : key
 }
 
 // A local key remains byte-for-byte identical to earlier versions.

@@ -106,9 +106,9 @@ interface Sources {
   available?: typeof folderAvailable
 }
 
-export function createOverview(groups: Group[], sources: Sources = { readThreads, readSession }, now = Date.now,
+export function createOverview(groups: Group[], sources: Sources = { readThreads, readSession, available: folderAvailable }, now = Date.now,
   remotes = createRemotes(undefined, now), history = new Map<string, Sample<ThreadList>>()) {
-  const available = sources.available ?? (sources.readThreads === readThreads ? folderAvailable : undefined)
+  const { available } = sources
   const machines = remotes.configure(groups)
   const threads = new Map<string, Sample<ThreadList>>()
   const sessions = new Map<string, Sample<Workspace[]>>()
@@ -151,7 +151,7 @@ export function createOverview(groups: Group[], sources: Sources = { readThreads
       threads: sample.value?.threads ?? [],
       inHerdr: workspaces ? workspaces.length > 0 : null,
       opens: project.opens,
-      draft: disconnected || (machine && !sample.asOf && !sample.value) ? null : draftLink(project, sample, samples),
+      draft: disconnected || (machine && !sample.value) ? null : draftLink(project, sample, samples),
       t3: sourceStatus(sample, time, updating),
       herdr: session ? sourceStatus(session, time, updating) : null,
     }
@@ -164,12 +164,12 @@ export function createOverview(groups: Group[], sources: Sources = { readThreads
     if (!pending && (lastPoll === undefined || now() - lastPoll >= 14_000)) {
       lastPoll = now()
       const check = available && checkMounted(available)
-      async function localRead(path: string) {
-        if (check && !await check(path)) throw new SourceError('disconnected')
+      const localRead = check ? async (path: string) => {
+        if (!await check(path)) throw new SourceError('disconnected')
         return sources.readThreads(path)
-      }
+      } : sources.readThreads
       pending = Promise.all([
-        update(interleave(threads), check ? localRead : sources.readThreads, now, local.signal),
+        update(interleave(threads), localRead, now, local.signal),
         update(sessions, sources.readSession, now, local.signal),
       ]).then(() => {
         lastPoll = now()
