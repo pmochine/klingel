@@ -12,7 +12,7 @@ const config = (folder: string) => join(folder, relative(homedir(), configPath))
 
 test('An empty display name restores the folder or the original name of a mixed group', () => {
   const project = { name: 'Cloud', path: '~/code/paper/cloud-kit' }
-  const group = { name: 'Studio', projects: [project] }
+  const group = { name: 'Business', projects: [project] }
   const mixed = { name: 'Mixed', projects: [{ name: 'West', path: '/west/a' }, { name: 'East', path: '/east/b' }] }
   const empty = { name: 'New', projects: [] }
   const settings = { groups: [group, mixed, empty] }

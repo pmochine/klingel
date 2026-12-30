@@ -430,8 +430,11 @@ dialog::backdrop { background: rgb(0 0 0 / 50%) }
 #badge { font-size: .6875rem; border: 1px solid var(--line); border-radius: .25rem; padding: 0 .25rem; color: var(--muted) }
 #command { display: inline-block; margin-top: .75rem; padding: .5rem .75rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--control); color: var(--ink); font: .9em ui-monospace, "SF Mono", Menlo, monospace; user-select: all; overflow-wrap: anywhere }
 #messages { display: grid; gap: .5rem; padding: .5rem .625rem }
-.message { padding: .5rem .625rem; border: 1px solid var(--line); border-radius: .5rem; max-width: 90% }
-.message strong { display: block; font-size: .75rem; font-weight: 500; color: var(--muted) }
+#demo-chat { max-width: min(30rem, calc(100% - 2rem)) }
+#demo-title { font-size: 1rem }
+#demo-chat .dialog-note { font-size: .8125rem }
+.message { font-size: 1.0625rem; padding: .5rem .625rem; border: 1px solid var(--line); border-radius: .5rem; max-width: 90% }
+.message strong { display: block; font-size: .8125rem; font-weight: 500; color: var(--muted) }
 .message.you { justify-self: end; background: var(--hover) }
 footer { margin-top: 3rem; text-align: center; font-size: .6875rem; color: var(--muted) }
 

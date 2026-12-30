@@ -4,14 +4,16 @@ import type { Snapshot } from '../src/live.ts'
 
 /** Change only the invented response. The demo server cannot open anything. */
 export async function checkDialogs(page: Page, origin: string, mobile: boolean) {
-  const name = 'اسم ' + 'Kite'.repeat(240)
-  const title = '書き出し ' + 'Paper'.repeat(300)
+  const name = 'اسم ' + 'Shop'.repeat(240)
+  const title = '書き出し ' + 'Catalog'.repeat(300)
   let missing = false
   await page.route(origin + '/api/projects', async route => {
     const response = await route.fetch()
     const data: Snapshot = await response.json()
     const first = data.groups[0]!
-    first.name = 'Studio ' + 'ABC'.repeat(320)
+    first.name = 'Business ' + 'ABC'.repeat(320)
+    // Put the two-chat project first for the nested dialog checks.
+    first.projects.unshift(first.projects.splice(1, 1)[0]!)
     first.projects[0]!.name = name
     first.projects[0]!.threads[0]!.title = '   '
     first.projects[0]!.threads[1]!.title = title
@@ -57,7 +59,7 @@ export async function checkDialogs(page: Page, origin: string, mobile: boolean) 
   // Only the keyboard opens this chat. A refresh replaces its opener before Escape.
   const next = page.locator('.row').nth(1)
   await page.keyboard.press('/')
-  await page.keyboard.type('Studio')
+  await page.keyboard.type('Business')
   await page.keyboard.press('Tab') // Group
   await page.keyboard.press('Tab') // First project
   if (!mobile) await page.keyboard.press('Tab') // New chat

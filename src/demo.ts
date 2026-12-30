@@ -15,26 +15,26 @@ interface Chat {
 const chat = (title: string, state: Chat['state'], minutes: number): Chat => ({ title, state, minutes })
 
 const sample: Record<string, Record<string, Chat[]>> = {
-  Studio: {
-    'paper-kite': [chat('Pick the export format', 'needs_input', 3), chat('Tidy up the color tokens', 'quiet', 190)],
-    'lantern-web': [chat('Rebuild the pricing page', 'working', 1)],
-    'press-kit': [chat('Draft the release notes', 'to_review', 26)],
-    'type-specimens': [chat('Add the italic samples', 'quiet', 4_300)],
+  Business: {
+    'Online shop': [chat('Weekend discount', 'needs_input', 3)],
+    'Spring catalog': [chat('Choose cover photos', 'working', 1), chat('Update prices', 'quiet', 190)],
+    Newsletter: [chat('April offers', 'to_review', 26)],
+    'Gift cards': [chat('Birthday designs', 'quiet', 4_300)],
   },
-  'Open source': {
-    tidepool: [chat('Fix the flaky date test', 'working', 8), chat('Review the plugin API', 'to_review', 55)],
-    'moss-cli': [chat('Should --force skip the prompt?', 'needs_input', 41)],
-    'quiet-queue': [chat('Upgrade the test runner', 'quiet', 1_500)],
-    'field-notes': [],
+  Community: {
+    'Summer fair': [chat('Plan the stalls', 'working', 8), chat('Print the schedule', 'to_review', 55)],
+    'Food drive': [chat('Find a drop-off point', 'quiet', 41)],
+    'Book club': [chat('Next month’s book', 'quiet', 1_500)],
+    'Local map': [],
   },
-  'Home lab': {
-    'greenhouse-pi': [chat('Graph the soil sensors', 'to_review', 130)],
-    'backup-owl': [chat('Rotate old snapshots', 'quiet', 9_000)],
-    'router-garden': [],
+  Home: {
+    Kitchen: [chat('Compare paint colors', 'to_review', 130)],
+    Garden: [chat('Plan the flower beds', 'quiet', 9_000)],
+    'Family album': [],
   },
-  Experiments: {
-    'tiny-synth': [chat('Try a softer filter', 'quiet', 600)],
-    'map-doodles': [],
+  Travel: {
+    'Rail trip': [chat('Check train times', 'quiet', 600)],
+    'Packing list': [],
   },
 }
 
@@ -54,7 +54,7 @@ export function demo(now = Date.now): Live {
       return parseThreads((chats.get(project) ?? []).map((item, index) => ({
         threadId: `${project}-${index}`,
         title: item.title,
-        link: `https://app.t3.codes/threads/demo/${project}-${index}`,
+        link: `https://app.t3.codes/threads/demo/${encodeURIComponent(project)}-${index}`,
         status: item.state === 'working' ? 'running' : 'completed',
         waitingForInput: item.state === 'needs_input',
         settled: false,

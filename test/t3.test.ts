@@ -13,7 +13,7 @@ function configure(folder: string, settings: object) {
   writeFileSync(file, JSON.stringify(settings))
 }
 
-const one = { groups: [{ name: 'Studio', projects: [{ name: 'kite', path: '/sample/kite' }] }] }
+const one = { groups: [{ name: 'Business', projects: [{ name: 'kite', path: '/sample/kite' }] }] }
 
 test('Without the t3 command projects stay visible and the reason is named', async t => {
   const { folder, env } = home(t)
@@ -73,7 +73,7 @@ test('From stand-in t3 and herdr commands to the HTTP answer', async t => {
   await new Promise<void>((resolve, reject) => listener.once('error', reject).listen(socket, resolve))
   t.after(() => listener.close())
   const path = '/sample/Blue & Grey'
-  configure(folder, { herdr: true, groups: [{ name: 'Studio', session: 'k', projects: [{ name: 'kite', path }] }] })
+  configure(folder, { herdr: true, groups: [{ name: 'Business', session: 'k', projects: [{ name: 'kite', path }] }] })
   stub('herdr', `
     if (process.env.HERDR_SOCKET_PATH !== ${JSON.stringify(socket)}) process.exit(1)
     const result = {

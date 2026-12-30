@@ -127,7 +127,7 @@ export async function checkLanguages(page: Page, origin: string) {
     assert.equal(await page.locator('#settings-title').textContent(), translations.settings)
     assert.equal(await page.locator('footer').textContent(), translations.unofficial)
     assert.equal(await page.locator('#search').getAttribute('placeholder'), translations.search)
-    assert.equal(await page.locator('.row .name bdi').first().textContent(), 'paper-kite')
+    assert.equal(await page.locator('.row .name bdi').first().textContent(), 'Online shop')
     assert.equal(await page.locator('.row .state').first().textContent(), translations.needs_input)
     await checkLabels(page, code)
     await page.locator('#manage').tap()
@@ -139,7 +139,7 @@ export async function checkLanguages(page: Page, origin: string) {
     assert.equal(await page.locator('#edit-title').textContent(), translations.editProject)
     assert.equal(await page.locator('#name-scope').textContent(),
       translations.nameScope.replace('{product}', await page.locator('h1').textContent()))
-    assert.equal(await page.locator('#edit-name').inputValue(), 'paper-kite')
+    assert.equal(await page.locator('#edit-name').inputValue(), 'Online shop')
     assert.equal(await page.locator('#save-name').textContent(), translations.save)
     await checkLabels(page, code)
     await page.locator('#editor .close').tap()
