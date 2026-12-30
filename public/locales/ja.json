@@ -75,6 +75,8 @@
   "newChat": "T3 Code で新規チャット",
   "openHerdr": "herdr で開く",
   "localMachine": "ローカル",
+  "notConnected": "未接続",
+  "reconnect": "接続が切れています。ドライブまたはコンピュータを再接続してください。",
   "remoteOld": "古い情報",
   "remoteOffline": "オフライン",
   "remoteMissing": "コマンドなし",

@@ -1,7 +1,9 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { basename, dirname } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fold, label, machineFor, readSettings, type GroupEntry, type ProjectEntry, type Settings } from './config.ts'
+import { requireFolder } from './disk.ts'
+import { projectPath, shortPath } from './paths.ts'
 import { saveSettings } from './init.ts'
 import { configPath } from './meta.ts'
 
@@ -111,6 +113,49 @@ export function change(action: Action, name: string, next = '', groupOnly = fals
   updateEntry(settings, match, changes)
   saveSettings(file, raw, settings)
   return message
+}
+
+/** Fix a mount point without rediscovering, unhiding or renaming any entries. */
+export async function relocate(name: string, folder: string, disk: boolean, file = configPath, selected?: string) {
+  if (!label(name) || !label(folder) || /\p{Bidi_Control}/u.test(folder)) throw new Error('Use a name and a valid folder.')
+  const { settings, raw } = readSettings(file)
+  const entries = settings.groups.flatMap(group => group.projects)
+  const machine = selected === undefined ? undefined : machineFor(settings, selected)?.name
+  const local = (path: string) => resolve(projectPath(path))
+  const next = new Map<ProjectEntry, string>()
+  if (disk) {
+    if (machine) throw new Error('--disk only changes paths on this computer.')
+    const before = local(name)
+    const after = local(folder)
+    if (before === '/') throw new Error('Specify a drive or folder, not the filesystem root.')
+    await requireFolder(after)
+    for (const project of entries) {
+      if (project.machine) continue
+      const suffix = relative(before, local(project.path))
+      if (suffix === '..' || suffix.startsWith('../') || isAbsolute(suffix)) continue
+      next.set(project, shortPath(join(after, suffix)))
+    }
+  } else {
+    const { project } = lookup(settings, name, 'rename', false, selected)
+    if (!project) throw new Error('No matching project.')
+    if (project.machine) {
+      if (!isAbsolute(folder) && !folder.startsWith('~/')) throw new Error('Use an absolute remote path or start with ~/.')
+      next.set(project, projectPath(folder, project.machine))
+    } else {
+      await requireFolder(local(folder))
+      next.set(project, shortPath(local(folder)))
+    }
+  }
+  if (!next.size) throw new Error('No configured projects under that folder.')
+  for (const [item, path] of next) {
+    const key = projectPath(path, item.machine)
+    const duplicate = entries.find(other => other !== item && other.machine === item.machine
+      && projectPath(next.get(other) ?? other.path, other.machine) === key)
+    if (duplicate) throw new Error(`That folder already belongs to "${duplicate.name}". Nothing changed.`)
+    item.path = path
+  }
+  saveSettings(file, raw, settings)
+  return `Updated ${next.size} project ${next.size === 1 ? 'path' : 'paths'}. No files moved.`
 }
 
 // Support quoted paths and arguments such as 'code --wait'. No expansion or shell syntax.

@@ -75,6 +75,8 @@
   "newChat": "محادثة جديدة في T3 Code",
   "openHerdr": "فتح في herdr",
   "localMachine": "محلي",
+  "notConnected": "غير متصل",
+  "reconnect": "الاتصال مقطوع. أعد توصيل القرص أو الحاسوب.",
   "remoteOld": "بيانات قديمة",
   "remoteOffline": "غير متصل",
   "remoteMissing": "الأمر غير موجود",

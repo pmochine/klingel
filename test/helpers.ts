@@ -14,7 +14,7 @@ export function home(t: TestContext) {
   t.after(() => rmSync(folder, { recursive: true, force: true }))
   const bin = join(folder, 'bin')
   mkdirSync(bin)
-  const env = { HOME: folder, PATH: bin, TMPDIR: folder }
+  const env = { HOME: folder, T3CODE_HOME: join(folder, 't3-only'), PATH: bin, TMPDIR: folder }
   function stub(name: string, program: string) {
     writeFileSync(join(bin, name), '#!' + process.execPath + '\n' + program, { mode: 0o700 })
   }

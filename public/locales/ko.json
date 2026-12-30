@@ -75,6 +75,8 @@
   "newChat": "T3 Code에서 새 채팅",
   "openHerdr": "herdr에서 열기",
   "localMachine": "로컬",
+  "notConnected": "연결 끊김",
+  "reconnect": "연결이 끊겼습니다. 드라이브나 컴퓨터를 다시 연결하세요.",
   "remoteOld": "이전 정보",
   "remoteOffline": "오프라인",
   "remoteMissing": "명령어 없음",

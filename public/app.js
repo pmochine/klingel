@@ -136,6 +136,7 @@ async function openProject(from, project, place) {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: project.id, target: place }),
     })
+    if (response.status === 409) return unavailable(from, project)
     if (!response.ok) throw new Error('Not opened')
     if (source?.modal === dialog && source === layers.at(-1)) dismiss(dialog)
   } catch {
@@ -143,6 +144,43 @@ async function openProject(from, project, place) {
   } finally {
     opening.delete(key)
   }
+}
+
+/** @param {ProjectView} project */
+function offline(project) {
+  return project.t3.problem === 'disconnected'
+}
+
+/** @param {HTMLElement} from @param {ProjectView} project */
+function unavailable(from, project) {
+  element('toast').textContent = ''
+  if (dialog.open && selected !== project.id) return
+  selected = project.id
+  showChats({ ...project, t3: { ...project.t3, problem: 'disconnected' } })
+  present(dialog, from)
+  void refresh()
+}
+
+/** @param {HTMLAnchorElement} link @param {ProjectView} project */
+function guard(link, project) {
+  if (project.machine) return
+  // The drive may have disappeared since the last refresh.
+  link.addEventListener('click', async event => {
+    event.preventDefault()
+    if (opening.has(project.id)) return
+    opening.add(project.id)
+    try {
+      const result = await fetch('/api/connected/' + project.id, { signal: AbortSignal.timeout(3000) })
+      if (!link.isConnected || link.closest('dialog:not([open])')) return
+      if (result.status === 409) return unavailable(link, project)
+      if (!result.ok) throw new Error('Unavailable')
+      location.assign(link.href)
+    } catch {
+      showToast(project.name, 'T3 Code', true)
+    } finally {
+      opening.delete(project.id)
+    }
+  })
 }
 
 /** @param {ProjectView} project */
@@ -163,7 +201,7 @@ function identity(project) {
   const label = span('identity', '')
   const info = span('machine-label', '')
   info.append(nameSpan('machine', machine))
-  if (project.machine) {
+  if (project.machine && (!offline(project) || project.t3.asOf)) {
     const { status, problem, asOf } = project.t3
     if (status === 'stale' || status === 'unavailable') {
       const issue = span('machine-issue', t(status === 'stale' ? 'remoteOld' : problem === 'missing' ? 'remoteMissing' : 'remoteOffline'))
@@ -182,7 +220,7 @@ function phoneLink(project) {
 
 /** @param {ProjectView} project */
 function rowLink(project) {
-  if (data?.demo) return null
+  if (data?.demo || offline(project)) return null
   if (project.opens === 'herdr' && local && !byLink(project)) return null
   const thread = project.threads[0]
   if (project.threads.length === 1 && thread) return threadLink(thread.link, thread.id, app || byLink(project))
@@ -201,6 +239,7 @@ function quickAction(project, place) {
   button.append(icon(place === 't3' ? 'plus' : 'terminal'))
   if (button instanceof HTMLAnchorElement && link) {
     button.href = link
+    guard(button, project)
     button.tabIndex = 0
   } else button.addEventListener('click', () => void openProject(button, project, place))
   return button
@@ -215,9 +254,10 @@ function projectRow(project) {
   row.dataset.key = project.id
   if (data?.canEdit) row.setAttribute('aria-keyshortcuts', 'F2')
   row.dataset.state = project.state ?? 'unknown'
-  const direct = local && !byLink(project) && !data?.demo && (project.opens === 'herdr' || !project.threads.length)
+  const direct = !offline(project) && local && !byLink(project) && !data?.demo && (project.opens === 'herdr' || !project.threads.length)
   if (row instanceof HTMLAnchorElement && href) {
     row.href = href
+    guard(row, project)
     row.tabIndex = 0
   } else if (data?.demo && project.threads.length < 2) {
     row.addEventListener('click', () => demoChat(row, project, only))
@@ -241,17 +281,17 @@ function projectRow(project) {
     primary.append(count)
   }
   const issues = [project.t3, project.herdr].filter(source => source?.status === 'stale' || source?.status === 'unavailable')
-  if (issues.length && !project.machine) {
+  if (issues.length && !project.machine && !offline(project)) {
     const warning = span('warning', '!')
     warning.title = t('incomplete')
     warning.setAttribute('aria-label', warning.title)
     primary.append(warning)
   }
-  row.append(primary, span('state', stateName(project.state)), timestamp(project.updatedAt))
+  row.append(primary, span('state', offline(project) ? t('notConnected') : stateName(project.state)), timestamp(project.updatedAt))
   const item = document.createElement('div')
   item.className = 'item'
   item.append(row)
-  if ((local || data?.demo) && (!byLink(project) || draftLink(project.draft))) {
+  if (!offline(project) && (local || data?.demo) && (!byLink(project) || draftLink(project.draft))) {
     const actions = span('actions', '')
     if ((project.opens === 't3' || byLink(project)) && project.threads.length) actions.append(quickAction(project, 't3'))
     if (!byLink(project) && project.opens === 't3' && project.inHerdr && !data?.demo) actions.append(quickAction(project, 'herdr'))
@@ -270,10 +310,11 @@ function chatElement(project, thread) {
     button.addEventListener('click', () => demoChat(button, project, thread))
     return { node: button, open: true }
   }
-  const href = threadLink(thread.link, thread.id, app || byLink(project))
+  const href = !offline(project) && threadLink(thread.link, thread.id, app || byLink(project))
   if (!href) return { node: document.createElement('div'), open: false }
   const link = document.createElement('a')
   link.href = href
+  guard(link, project)
   link.tabIndex = 0
   return { node: link, open: true }
 }
@@ -290,10 +331,11 @@ function showChats(project) {
     paragraph.textContent = text
     chats.append(paragraph)
   }
+  if (offline(project)) note(t('reconnect'))
   if (project.t3.status === 'stale' && project.t3.asOf) note(t('stale', { source: 'T3', time: lastSeen(project.t3.asOf) }))
-  if (project.t3.status === 'unavailable') note(t('unreachable', { source: 'T3 Code' }))
+  if (!offline(project) && project.t3.status === 'unavailable') note(t('unreachable', { source: 'T3 Code' }))
   if (project.t3.status === 'pending') note(t('asking'))
-  if (!project.threads.length) {
+  if (!offline(project) && !project.threads.length) {
     if (project.t3.status === 'ok') note(t('noChat'))
     if (project.inHerdr) note(t(project.herdr?.status === 'ok' ? 'inHerdr' : 'lastHerdr'))
     if (project.herdr?.status === 'unavailable') note(t('unreachable', { source: 'herdr' }))
@@ -304,9 +346,10 @@ function showChats(project) {
     chat.dataset.key = 'chat-' + project.id + '-' + thread.id
     chat.dataset.state = thread.state ?? 'unknown'
     chat.append(nameSpan('title', thread.title),
-      span('state', open ? stateName(thread.state) : t('badLink')), timestamp(thread.updatedAt))
+      span('state', open ? stateName(thread.state) : offline(project) ? t('remoteOld') : t('badLink')), timestamp(thread.updatedAt))
     chats.append(chat)
   }
+  if (offline(project)) return
   if (byLink(project)) {
     if (draftLink(project.draft)) {
       const link = quickAction(project, 't3')
@@ -332,6 +375,7 @@ function showChats(project) {
     const link = document.createElement('a')
     link.className = 'choice'
     link.href = phoneLink(project)
+    guard(link, project)
     link.tabIndex = 0
     link.dataset.key = 'new-' + project.id
     link.append(icon('plus'), t('newChat'))
@@ -342,11 +386,11 @@ function showChats(project) {
 /** @typedef {{name: string, projects: ProjectView[]}} Group */
 
 /** Most urgent first. */
-const lanes = /** @type {const} */ (['needs_input', 'working', 'to_review', 'quiet'])
+const lanes = /** @type {const} */ (['needs_input', 'working', 'to_review', 'notConnected', 'quiet'])
 
 /** @param {Group} group */
 function laneOf(group) {
-  return lanes.find(state => group.projects.some(p => p.state === state)) ?? 'quiet'
+  return lanes.find(state => group.projects.some(p => state === 'notConnected' ? offline(p) : p.state === state)) ?? 'quiet'
 }
 
 /** @param {Group} group */
@@ -365,6 +409,7 @@ function laneRow(group) {
     const count = group.projects.filter(p => p.state === state).length
     if (count) details.push(t(key, { count: digits(count) }))
   }
+  if (lane !== 'notConnected' && group.projects.some(offline)) details.push(t('notConnected'))
   const latest = group.projects.map(p => p.updatedAt).filter(date => date !== null).sort().at(-1) ?? null
   row.append(span('dot', ''), nameSpan('name', group.name), timestamp(latest, true))
   if (details.length) row.append(span('detail', details.join(document.documentElement.dir === 'rtl' ? '، ' : ', ')))
@@ -398,7 +443,7 @@ function groupDetail(group) {
       const { node: line } = chatElement(project, thread)
       line.className = 'chat-line'
       line.dataset.key = 'line-' + project.id + '-' + thread.id
-      line.dataset.state = thread.state ?? 'unknown'
+      line.dataset.state = offline(project) ? 'unknown' : thread.state ?? 'unknown'
       const label = nameSpan('title', thread.title)
       line.append(span('dot', ''), label, span('hidden', stateName(thread.state)))
       chats.append(line)
@@ -426,7 +471,7 @@ function waitingView(all) {
     lane.className = 'lane'
     const heading = document.createElement('h2')
     heading.dataset.state = state
-    heading.append(stateName(state) + ' ', span('amount', digits(members.length)))
+    heading.append((state === 'notConnected' ? t(state) : stateName(state)) + ' ', span('amount', digits(members.length)))
     lane.append(heading)
     if (!members.length) lane.append(span('vacant', t('answered')))
     for (const group of members) {
@@ -469,7 +514,7 @@ function showNotice(projects) {
   const notes = []
   if (disconnected) notes.push(received ? t('lost', { time: lastSeen(received) }) : phone ? t('offline') : t('stopped', { product }))
   if (data?.configError) notes.push(t('invalidConfig'))
-  const localProjects = projects.filter(project => !project.machine)
+  const localProjects = projects.filter(project => !project.machine && !offline(project))
   const notFound = localProjects.some(p => p.t3.problem === 'missing')
   if (notFound) notes.push(t('missing'))
   for (const key of /** @type {const} */ (['t3', 'herdr'])) {

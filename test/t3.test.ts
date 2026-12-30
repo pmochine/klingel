@@ -13,10 +13,11 @@ function configure(folder: string, settings: object) {
   writeFileSync(file, JSON.stringify(settings))
 }
 
-const one = { groups: [{ name: 'Business', projects: [{ name: 'kite', path: '/sample/kite' }] }] }
+const one = { groups: [{ name: 'Business', projects: [{ name: 'kite', path: '~/kite' }] }] }
 
 test('Without the t3 command projects stay visible and the reason is named', async t => {
   const { folder, env } = home(t)
+  mkdirSync(join(folder, 'kite'))
   configure(folder, one)
   const { origin, output } = await start(t, env)
   assert.match(output(), /t3 command is not on your PATH/)
@@ -30,7 +31,7 @@ test('Without the t3 command projects stay visible and the reason is named', asy
   const listed = await cli(env, ['list'])
   assert.equal(listed.code, 0, listed.stderr)
   assert.match(listed.stdout, /kite · unknown/)
-  assert.equal((await cli(env, ['path', 'kite'])).stdout, '/sample/kite\n')
+  assert.equal((await cli(env, ['path', 'kite'])).stdout, join(folder, 'kite') + '\n')
   const opened = await cli(env, ['open', 'kite'])
   assert.equal(opened.code, 1)
   assert.match(opened.stderr, /Could not open kite/)
@@ -38,6 +39,7 @@ test('Without the t3 command projects stay visible and the reason is named', asy
 
 test('A stopped T3 Code gives a clear state, not a crash, and leaks nothing', async t => {
   const { folder, env, stub } = home(t)
+  mkdirSync(join(folder, 'kite'))
   configure(folder, one)
   stub('t3', 'process.stderr.write("No running T3 Code server uses /sample/private."); process.exit(1)')
   const { origin, output } = await start(t, env)
@@ -72,7 +74,8 @@ test('From stand-in t3 and herdr commands to the HTTP answer', async t => {
   const listener = createServer(connection => connection.end())
   await new Promise<void>((resolve, reject) => listener.once('error', reject).listen(socket, resolve))
   t.after(() => listener.close())
-  const path = '/sample/Blue & Grey'
+  const path = join(folder, 'Blue & Grey')
+  mkdirSync(path)
   configure(folder, { herdr: true, groups: [{ name: 'Business', session: 'k', projects: [{ name: 'kite', path }] }] })
   stub('herdr', `
     if (process.env.HERDR_SOCKET_PATH !== ${JSON.stringify(socket)}) process.exit(1)

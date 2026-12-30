@@ -75,6 +75,8 @@
   "newChat": "Nouvelle discussion dans T3 Code",
   "openHerdr": "Ouvrir dans herdr",
   "localMachine": "Local",
+  "notConnected": "Hors ligne",
+  "reconnect": "Hors ligne. Reconnectez le disque ou l’ordinateur.",
   "remoteOld": "périmé",
   "remoteOffline": "hors ligne",
   "remoteMissing": "commande absente",

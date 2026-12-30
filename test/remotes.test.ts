@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
 import test from 'node:test'
 import { catalog, type Settings } from '../src/config.ts'
 import { createOverview, type ProjectView } from '../src/overview.ts'
@@ -90,7 +92,8 @@ test('Outages keep the last good data across edits, retry less often, then recov
   now += 15_000
   await overview.refresh()
   assert.equal(row().name, 'Store')
-  assert.equal(row().state, 'needs_input')
+  assert.equal(row().state, null)
+  assert.equal(row().t3.problem, 'disconnected')
   assert.equal(count, 2)
   now += 15_000
   await overview.refresh()
@@ -123,8 +126,12 @@ test('An explicit environment can supply a draft without borrowing another machi
 })
 
 test('A real server with twenty fake SSH destinations never waits on the slowest for local data', async t => {
-  const { stub, configure, env, calls } = fakeMachines(t)
+  const { stub, configure, env, calls, remote, folder } = fakeMachines(t)
   const settings = fleet(20)
+  for (const project of settings.groups[0]!.projects) {
+    project.path = join(project.machine ? remote : folder, project.path)
+    mkdirSync(project.path, { recursive: true })
+  }
   for (const [i, host] of ['slow', 'offline', 'broken'].entries()) settings.machines![i]!.host = host
   configure(settings)
   stub('t3', `

@@ -79,7 +79,11 @@ export type Batch = Map<string, ThreadList | Problem>
 export async function readMachine(host: string, paths: string[], signal?: AbortSignal): Promise<Batch> {
   const body = `threads() {
   status=0
-  t3 thread list --project "$1" --json </dev/null 2>&1 || status=$?
+  if [ -d "$1" ]; then
+    t3 thread list --project "$1" --json </dev/null 2>&1 || status=$?
+  else
+    status=absent
+  fi
   printf '\\000%s\\000' "$status"
 }
 ${paths.map(path => 'threads ' + remotePath(path)).join('\n')}`
@@ -88,6 +92,10 @@ ${paths.map(path => 'threads ' + remotePath(path)).join('\n')}`
   for (const path of paths) {
     const text = field()
     const status = field()
+    if (status === 'absent' && !text) {
+      result.set(path, 'disconnected')
+      continue
+    }
     if (!/^\d{1,3}$/.test(status)) fail()
     try {
       if (Buffer.byteLength(text) > 2 * 1024 * 1024) fail()

@@ -18,7 +18,8 @@ test('One non-interactive SSH session reads literal paths, including newlines, q
     console.log(JSON.stringify([{ threadId: 'red', status: 'running', title: 'Color',
       settled: false, snoozed: false, link: 'https://app.t3.codes/threads/paint/red' }], null, 2))
   `)
-  const paths = ['/sample/' + tricky, '~/space/' + tricky, '-oBad', 'first\nsecond', '~/café']
+  const paths = [join(remote, 'sample', tricky), '~/space/' + tricky, '-oBad', 'first\nsecond', '~/café']
+  for (const path of paths) mkdirSync(path.startsWith('/') ? path : join(remote, path.replace(/^~\//, '')), { recursive: true })
   const result = await readMachine('a@winter', paths)
   assert.equal(result.size, paths.length)
   for (const entry of result.values()) assert.ok(typeof entry === 'object' && entry.state === 'working')
@@ -39,9 +40,10 @@ test('One non-interactive SSH session reads literal paths, including newlines, q
 })
 
 test('Untrusted output is bounded and individual failures never become empty chat lists', async t => {
-  const { stub, isolate } = fakeMachines(t)
+  const { stub, isolate, remote } = fakeMachines(t)
   isolate()
-  assert.equal((await readMachine('winter', ['/sample'])).get('/sample'), 'missing')
+  for (const name of ['new', 'large', 'invalid', 'fail', 'bad-id', 'ok']) mkdirSync(join(remote, name))
+  assert.equal((await readMachine('winter', ['~/ok'])).get('~/ok'), 'missing')
   stub('t3', `
     const path = process.argv[5]
     if (path.endsWith('/new')) {
@@ -53,9 +55,10 @@ test('Untrusted output is bounded and individual failures never become empty cha
     else if (path.endsWith('/bad-id')) console.log(JSON.stringify([{threadId:'id\\u001b[1m',title:'Title',status:'idle',settled:false,snoozed:false}]))
     else console.log('[]')
   `)
-  const replies = await readMachine('winter', ['~/new', '/large', '/invalid', '/fail', '/bad-id', '/ok'])
-  for (const path of ['/large', '/invalid', '/fail', '/bad-id']) assert.equal(replies.get(path), 'unreachable')
-  for (const path of ['~/new', '/ok']) assert.equal(typeof replies.get(path), 'object')
+  const replies = await readMachine('winter', ['~/new', '~/large', '~/invalid', '~/fail', '~/bad-id', '~/ok', '~/absent'])
+  assert.equal(replies.get('~/absent'), 'disconnected')
+  for (const path of ['~/large', '~/invalid', '~/fail', '~/bad-id']) assert.equal(replies.get(path), 'unreachable')
+  for (const path of ['~/new', '~/ok']) assert.equal(typeof replies.get(path), 'object')
   for (const host of ['broken', 'offline']) await assert.rejects(readMachine(host, ['/ok']), { problem: 'unreachable' })
   for (const bad of ['Buffer.from([255])', '"K1\\0/x\\0[]\\0"','"K1\\0/x\\0[]\\0" + "0\\0end\\0extra"', '"x".repeat(9000000)']) {
     stub('ssh', 'process.stdout.write(' + bad + ')')

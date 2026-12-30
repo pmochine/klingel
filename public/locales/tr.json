@@ -75,6 +75,8 @@
   "newChat": "T3 Code’da yeni sohbet",
   "openHerdr": "herdr ile aç",
   "localMachine": "Yerel",
+  "notConnected": "Bağlı değil",
+  "reconnect": "Bağlantı yok. Diski veya bilgisayarı yeniden bağlayın.",
   "remoteOld": "eski veri",
   "remoteOffline": "çevrimdışı",
   "remoteMissing": "komut yok",

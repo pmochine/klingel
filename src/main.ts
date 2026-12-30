@@ -8,7 +8,7 @@ import { demo } from './demo.ts'
 import { init } from './init.ts'
 import { watched } from './live.ts'
 import { logger } from './log.ts'
-import { change, edit } from './manage.ts'
+import { change, edit, relocate } from './manage.ts'
 import { commandName, configPath, defaultPort, initCommand, productName, version } from './meta.ts'
 import { shortPath } from './paths.ts'
 import { serve } from './server.ts'
@@ -22,6 +22,8 @@ const usage = 'Usage:\n' + [
   ['list [query] [--json]', 'projects and who is waiting'],
   ['list --machine <name>', 'projects on one machine (or local)'],
   ['path <name>', 'folder of one project'],
+  ['relocate <name> <folder>', 'correct a project path without moving files'],
+  ['relocate --disk <old> <new>', 'correct all paths under a drive or folder'],
   ['open <name> [--herdr]', 'open one project'],
   ['rename <name> <new name>', 'rename a project'],
   ['rename --group <old> <new>', 'rename a group'],
@@ -97,7 +99,7 @@ async function main(argv: string[]) {
         demo: { type: 'boolean' }, port: { type: 'string' }, log: { type: 'string' }, yes: { type: 'boolean' },
         json: { type: 'boolean' }, herdr: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean', short: 'v' },
-        group: { type: 'boolean' }, machine: { type: 'string' },
+        disk: { type: 'boolean' }, group: { type: 'boolean' }, machine: { type: 'string' },
       },
     })
   } catch {
@@ -108,7 +110,7 @@ async function main(argv: string[]) {
   if (values.version) return console.log(version)
   const allowed: Record<string, string[]> = {
     start: ['demo', 'port', 'log'], init: ['yes', 'machine'], list: ['json', 'machine'], path: ['machine'], open: ['herdr', 'machine'], service: [],
-    rename: ['group', 'machine'], move: ['machine'], hide: ['group', 'machine'], show: ['group', 'machine'], edit: [],
+    relocate: ['disk', 'machine'], rename: ['group', 'machine'], move: ['machine'], hide: ['group', 'machine'], show: ['group', 'machine'], edit: [],
   }
   const key = name ?? 'start'
   const known = allowed[key]
@@ -116,6 +118,10 @@ async function main(argv: string[]) {
   if (!name) return start(values)
   if (name === 'start' || (values.group && values.machine !== undefined)) throw new UsageError()
   if (name === 'init') return init(rest, values.yes === true, configPath, values.machine)
+  if (name === 'relocate') {
+    if (rest.length !== 2) throw new UsageError()
+    return console.log(await relocate(rest[0]!, rest[1]!, !!values.disk, configPath, values.machine))
+  }
   if (name === 'edit') {
     if (rest.length) throw new UsageError()
     return edit()

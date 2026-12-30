@@ -54,11 +54,11 @@ export function createRemotes(read = readMachine, now = Date.now) {
   async function poll(remote: Remote, signal: AbortSignal) {
     for (const sample of remote.samples.values()) sample.checkingSince = now()
     let results: Batch | undefined
-    let failure: Problem = 'unreachable'
+    let failure: Problem = 'disconnected'
     try {
       results = await read(remote.machine.host, [...remote.samples.keys()], signal)
     } catch (error) {
-      if (error instanceof SourceError) failure = error.problem
+      if (error instanceof SourceError && error.problem === 'missing') failure = 'missing'
     }
     if (signal.aborted) return
     const time = now()

@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { draftLink, threadLink } from '../public/links.js'
 import { catalog, fold, machineFor, readSettings, record, type Settings } from './config.ts'
+import { requireFolder } from './disk.ts'
 import { readSession } from './herdr.ts'
 import { defaultPort, initCommand } from './meta.ts'
 import { headless, openLink, openProject, type Open, type Place } from './open.ts'
@@ -29,8 +30,8 @@ export function describe(rows: Row[]) {
     if (row.group !== group) lines.push((lines.length ? '\n' : '') + (group = row.group))
     const machine = row.machine ? ' · ' + row.machine : ''
     const pending = row.machine && row.t3.status === 'pending' ? ' · checking' : ''
-    const old = row.machine && row.t3.status === 'stale' ? ' · stale' : ''
-    const offline = row.machine && row.t3.status === 'unavailable' ? ' · offline' : ''
+    const old = row.t3.status === 'stale' ? ' · stale' : ''
+    const offline = row.t3.problem === 'disconnected' ? ' · not connected' : row.machine && row.t3.status === 'unavailable' ? ' · offline' : ''
     lines.push(`  ${row.name}${machine} · ${row.state ? words[row.state] : 'unknown'}${old}${offline}${pending} · ${row.machine ? row.path : shortPath(row.path)}`)
     for (const thread of row.threads) lines.push(`    chat "${thread.title}" · ${thread.id}`)
   }
@@ -115,6 +116,7 @@ async function openByLink(settings: Settings, id: string, machine: string | unde
     row = find(overview.snapshot())
   }
   if (!row) throw new Error('Project no longer listed.')
+  if (row.t3.problem === 'disconnected') throw new Error('Not connected. Reconnect the drive or computer.')
   const threads = row.threads.toSorted((a, b) => Number(b.state === 'needs_input') - Number(a.state === 'needs_input'))
   const link = threads.length ? threads.map(thread => threadLink(thread.link, thread.id, true)).find(Boolean) : draftLink(row.draft)
   if (!link) throw new Error(`Could not open ${row.name}. No chat or draft link is available. ${hint}`)
@@ -148,6 +150,7 @@ export async function command(name: 'list' | 'path' | 'open', text: string, opti
   const [project] = matching
   if (name === 'path') return project!.path
 
+  if (!project!.machine && !options.open) await requireFolder(project!.path)
   if (project!.machine && options.herdr) throw new Error('herdr is only available for local projects.')
   if (project!.machine || (!options.herdr && project!.opens === 't3' && !options.open && (options.linksOnly ?? headless()))) {
     const machine = project!.machine?.name

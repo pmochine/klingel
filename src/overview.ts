@@ -1,6 +1,7 @@
 import { hash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { Group, Project } from './config.ts'
+import { folderAvailable } from './disk.ts'
 import { matches, readSession, type Workspace } from './herdr.ts'
 import type { Target } from './open.ts'
 import { projectKey } from './paths.ts'
@@ -56,6 +57,26 @@ function sourceStatus(sample: Sample<unknown>, now: number, updating: boolean): 
   }
 }
 
+// Visit distinct drives before processing another sibling on the same one.
+function interleave<T>(samples: Map<string, T>) {
+  const entries = [...samples]
+  if (entries.length < 2) return samples
+  let root = entries[0]![0].split('/')
+  for (const [path] of entries) {
+    const pieces = path.split('/')
+    const diff = root.findIndex((part, i) => part !== pieces[i])
+    if (diff !== -1) root = root.slice(0, diff)
+  }
+  const counts = new Map<string, number>()
+  const ranked = entries.map(entry => {
+    const drive = entry[0].split('/')[root.length] ?? ''
+    const rank = counts.get(drive) ?? 0
+    counts.set(drive, rank + 1)
+    return { entry, rank }
+  })
+  return new Map(ranked.sort((a, b) => a.rank - b.rank).map(item => item.entry))
+}
+
 // A failed read changes neither the value nor its timestamp.
 async function update<T>(samples: Map<string, Sample<T>>, read: (key: string) => Promise<T>, now: () => number) {
   const queue = samples.entries()
@@ -78,14 +99,25 @@ async function update<T>(samples: Map<string, Sample<T>>, read: (key: string) =>
 
 export const projectId = (path: string, machine?: string) => hash('sha256', projectKey(path, machine)).slice(0, 20)
 
-export function createOverview(groups: Group[], sources = { readThreads, readSession }, now = Date.now, remotes = createRemotes(undefined, now)) {
+interface Sources {
+  readThreads: typeof readThreads
+  readSession: typeof readSession
+  available?: typeof folderAvailable
+}
+
+export function createOverview(groups: Group[], sources: Sources = { readThreads, readSession }, now = Date.now,
+  remotes = createRemotes(undefined, now), history = new Map<string, Sample<ThreadList>>()) {
+  const available = sources.available ?? (sources.readThreads === readThreads ? folderAvailable : undefined)
   const machines = remotes.configure(groups)
   const threads = new Map<string, Sample<ThreadList>>()
   const sessions = new Map<string, Sample<Workspace[]>>()
   for (const project of groups.flatMap(group => group.projects)) {
-    if (!project.machine) threads.set(project.path, {})
+    if (!project.machine) threads.set(project.path, { ...history.get(project.path), checkingSince: undefined })
     if (project.session) sessions.set(project.session, {})
   }
+
+  history.clear()
+  for (const [path, sample] of threads) history.set(path, sample)
 
   // Only projects on the same machine can supply a missing environment.
   function draftLink(project: Project, sample: Sample<ThreadList>, samples: Map<string, Sample<ThreadList>>) {
@@ -106,18 +138,19 @@ export function createOverview(groups: Group[], sources = { readThreads, readSes
     const session = project.session ? sessions.get(project.session) : undefined
     const workspaces = session?.value?.filter(ws => matches(project, ws))
     const updating = machine ? sample.checkingSince !== undefined : !!pending && time - started! < 10_000
+    const disconnected = sample.failed === 'disconnected'
     const states: State[] = [sample.value?.state ?? null]
     if (session) states.push(...(workspaces ? workspaces.map(ws => ws.state) : [null]))
     return {
       id: projectId(project.path, project.machine?.name),
       ...(project.machine && { machine: project.machine.name }),
       name: project.name,
-      state: priority(states),
+      state: disconnected ? null : priority(states),
       updatedAt: sample.value?.updatedAt ?? null,
       threads: sample.value?.threads ?? [],
       inHerdr: workspaces ? workspaces.length > 0 : null,
       opens: project.opens,
-      draft: draftLink(project, sample, samples),
+      draft: disconnected || (machine && !sample.asOf && !sample.value) ? null : draftLink(project, sample, samples),
       t3: sourceStatus(sample, time, updating),
       herdr: session ? sourceStatus(session, time, updating) : null,
     }
@@ -125,11 +158,16 @@ export function createOverview(groups: Group[], sources = { readThreads, readSes
 
   let pending: Promise<void> | undefined
   let started: number | undefined
+  async function localRead(path: string) {
+    if (available && !await available(path)) throw new SourceError('disconnected')
+    return sources.readThreads(path)
+  }
+
   function refreshLocal() {
     if (!pending && (started === undefined || now() - started >= 14_000)) {
       started = now()
       pending = Promise.all([
-        update(threads, sources.readThreads, now),
+        update(interleave(threads), available ? localRead : sources.readThreads, now),
         update(sessions, sources.readSession, now),
       ]).then(() => { pending = undefined })
     }
@@ -170,5 +208,17 @@ export function createOverview(groups: Group[], sources = { readThreads, readSes
     const workspace = session && sessions.get(session)?.value?.find(ws => matches(project, ws))?.id
     return { path, ...(session && { session }), ...(workspace && { workspace }) }
   }
-  return { get, refresh, refreshLocal, snapshot, locate, stop: remotes.stop }
+  // Recheck local folders on click, including the interval between two polls.
+  async function connected(id: string) {
+    const target = locate(id)
+    if (!target) return false
+    const sample = threads.get(target.path)!
+    if (available && !await available(target.path)) {
+      sample.failed = 'disconnected'
+      return false
+    }
+    return sample.failed !== 'disconnected'
+  }
+
+  return { get, refresh, refreshLocal, snapshot, locate, connected, stop: remotes.stop }
 }

@@ -17,7 +17,8 @@ export function projectPath(path: string, machine?: string) {
     const remote = normalize(path).replace(/(?<=.)\/$/, '')
     return remote === '~' ? '~/' : remote
   }
-  return canonical(path.startsWith('~/') ? join(homedir(), path.slice(2)) : path)
+  // Resolving symlinks here would touch every disk on each page request or edit.
+  return normalize(path.startsWith('~/') ? join(homedir(), path.slice(2)) : path).replace(/(?<=.)\/$/, '')
 }
 
 // A local key remains byte-for-byte identical to earlier versions.

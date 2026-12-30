@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { draftLink } from '../public/links.js'
@@ -12,12 +12,18 @@ import { fakeMachines } from './ssh-fake.ts'
 const settings: Settings = {
   machines: [{ name: 'North', host: 'winter' }, { name: 'South', host: 'summer' }],
   groups: [{ name: 'Paper', projects: [
-    { name: 'Shop', path: '/sample/shop' },
-    { name: 'Shop', machine: 'North', path: '/sample/shop' },
-    { name: 'Shop', machine: 'South', path: '/sample/shop' },
-    { name: 'Book', machine: 'North', path: '/sample/book', t3: 'id:book' },
-    { name: 'Blank', machine: 'North', path: '/sample/blank' },
+    { name: 'Shop', path: '~/sample/shop' },
+    { name: 'Shop', machine: 'North', path: '~/sample/shop' },
+    { name: 'Shop', machine: 'South', path: '~/sample/shop' },
+    { name: 'Book', machine: 'North', path: '~/sample/book', t3: 'id:book' },
+    { name: 'Blank', machine: 'North', path: '~/sample/blank' },
   ] }],
+}
+
+function prepare(local: string, remote: string) {
+  for (const home of [local, remote]) for (const name of ['shop', 'book', 'blank']) {
+    mkdirSync(join(home, 'sample', name), { recursive: true })
+  }
 }
 
 const fixture = `
@@ -27,18 +33,21 @@ const fixture = `
   }
   const link = 'https://app.t3.codes/threads/' + (process.env.REMOTE || 'here') + '/'
   const row = { title: 'Color', status: 'idle', settled: false, snoozed: false }
-  console.log(JSON.stringify(process.argv[5] === '/sample/shop' ? [
+  console.log(JSON.stringify(process.argv[5].endsWith('/sample/shop') ? [
     { ...row, threadId: 'old', link: link + 'old' },
     { ...row, threadId: 'red', link: link + 'red', waitingForInput: true },
   ] : []))
 `
 
 test('List and open share server results. A remote chat or draft opens by validated link only', async t => {
-  const { stub, configure, env, calls, folder, remote } = fakeMachines(t)
+  const { stub, configure, env, calls, folder, remote, isolate } = fakeMachines(t)
+  isolate()
+  prepare(folder, remote)
   configure(settings)
   stub('t3', fixture)
   const { origin } = await start(t, env)
-  const options = { settings: { ...settings, port: Number(new URL(origin).port) }, machine: 'North' }
+  const options = { settings: { ...structuredClone(settings), port: Number(new URL(origin).port) }, machine: 'North' }
+  options.settings.groups[0]!.projects[0]!.path = join(folder, 'sample', 'shop')
   configure(options.settings)
   const { data } = await settled(origin)
   assert.equal(data.machines, true)
@@ -66,7 +75,8 @@ test('List and open share server results. A remote chat or draft opens by valida
 })
 
 test('Without a running page a selected machine is read once and local data stays local', async t => {
-  const { stub, configure, env, calls, isolate } = fakeMachines(t)
+  const { stub, configure, env, calls, isolate, folder, remote } = fakeMachines(t)
+  prepare(folder, remote)
   configure({ groups: [] })
   stub('t3', fixture)
   // Use the address of a temporary demo so the CLI deliberately falls back to its own reads.

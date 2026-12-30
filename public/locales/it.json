@@ -75,6 +75,8 @@
   "newChat": "Nuova chat in T3 Code",
   "openHerdr": "Apri in herdr",
   "localMachine": "Locale",
+  "notConnected": "Non connesso",
+  "reconnect": "Connessione assente. Ricollega il disco o il computer.",
   "remoteOld": "dati vecchi",
   "remoteOffline": "offline",
   "remoteMissing": "comando assente",

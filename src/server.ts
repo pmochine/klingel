@@ -110,7 +110,7 @@ async function readOrder(request: IncomingMessage) {
 }
 
 export interface ServeOptions {
-  live: () => Live
+  live: (() => Live) & { current?: () => Promise<Live> }
   port?: number
   demo?: boolean
   log?: Log
@@ -119,6 +119,7 @@ export interface ServeOptions {
 }
 
 export async function serve({ live, port, demo = false, log = logger(), open, linksOnly = !open && headless() }: ServeOptions) {
+  const latest = live.current ?? live
   const files = new Map<string, Buffer>()
   const token = randomBytes(32).toString('base64url')
   const server = createServer({
@@ -129,7 +130,7 @@ export async function serve({ live, port, demo = false, log = logger(), open, li
       response.end(request.method === 'HEAD' ? undefined : data)
     }
     try {
-      const state = live()
+      const state = await latest()
       const { settings, overview, configError } = state
       if (!allowed(request, settings)) return send(403, 'Access denied')
       if (request.url === '/api/names') {
@@ -154,14 +155,14 @@ export async function serve({ live, port, demo = false, log = logger(), open, li
           return send(413, 'Edit too large')
         }
         // The file or access rules can change while the body arrives.
-        const current = live()
+        const current = await latest()
         if (!allowed(request, current.settings) || !mayEdit(request, current, demo)) return send(403, 'Access denied')
         if (current.settings !== settings || body.value.revision !== revision(settings)) return send(409, 'Changed')
         try {
           const edit = editNames(settings, body.value)
           if (!edit) return send(400, 'Invalid edit')
           state.editor.save(edit.draft)
-          return send(200, JSON.stringify({ ...names(live().settings, token), savedId: edit.id }), json)
+          return send(200, JSON.stringify({ ...names((await latest()).settings, token), savedId: edit.id }), json)
         } catch (error) {
           if (error instanceof GroupConflict) return send(422, 'Group name in use')
           throw error
@@ -174,6 +175,9 @@ export async function serve({ live, port, demo = false, log = logger(), open, li
         const target = order && (order.place === 't3' || settings.herdr) && overview.locate(order.id)
         if (!order || !target) return send(400, 'Unknown project')
         if (linksOnly) return send(403, 'No desktop')
+        if (!await overview.connected(order.id)) return send(409, 'Not connected')
+        const current = await latest()
+        if (current.overview !== overview || !allowed(request, current.settings)) return send(409, 'Changed')
         try {
           await (open ?? ((place, to) => openProject(place, to, { cmux: settings.cmux })))(order.place, target)
           return send(200, 'Opened')
@@ -187,6 +191,11 @@ export async function serve({ live, port, demo = false, log = logger(), open, li
         return send(405, 'Method not allowed')
       }
       const path = request.url?.split('?', 1)[0] ?? ''
+      const check = /^\/api\/connected\/([0-9a-f]{20})$/.exec(path)
+      if (check && !demo) {
+        if (request.headers['sec-fetch-site'] === 'cross-site') return send(403, 'Access denied')
+        return send(await overview.connected(check[1]!) ? 200 : 409, '')
+      }
       if (path === '/api/projects') {
         if (request.headers['sec-fetch-site'] === 'cross-site') return send(403, 'Access denied')
         const data = await overview.get()

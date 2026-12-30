@@ -75,6 +75,8 @@
   "newChat": "New chat in T3 Code",
   "openHerdr": "Open in herdr",
   "localMachine": "Local",
+  "notConnected": "Not connected",
+  "reconnect": "Not connected. Reconnect the drive or computer.",
   "remoteOld": "out of date",
   "remoteOffline": "offline",
   "remoteMissing": "command missing",

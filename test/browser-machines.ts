@@ -61,16 +61,20 @@ export async function checkMachines(page: Page, origin: string, mobile: boolean,
   assert.equal(await shop.count(), 3)
   assert.deepEqual(await shop.locator('.machine bdi').allTextContents(), ['Local', 'North', 'South'])
   assert.deepEqual(await shop.evaluateAll(rows => rows.map(row => row.getAttribute('href'))), [
-    't3code://threads/here/red', 't3code://threads/white/red', 't3code://threads/blue/red',
+    't3code://threads/here/red', 't3code://threads/white/red', null,
   ])
   assert.match(await shop.last().innerText(), /out of date/)
-  assert.match(await rows.last().innerText(), /offline/)
+  assert.match(await rows.last().innerText(), /Not connected/)
+  await shop.last().click()
+  assert.match(await page.locator('#chooser').innerText(), /Reconnect the drive or computer[\s\S]*Choose a color/)
+  assert.equal(await page.locator('#chooser a, #chooser .choice').count(), 0)
+  await page.keyboard.press('Escape')
   assert.equal(await rows.filter({ hasText: 'Posters' }).getAttribute('href'), 't3code://new/draft?environmentId=white&projectId=p%3A2')
   assert.match(await page.locator('#environment-hint').innerText(), /Settings → Environments/)
   if (linksOnly) assert.equal(await page.locator('.item button.quick').count(), 0)
   await rows.filter({ hasText: 'Blank' }).click()
   const chooser = page.locator('#chooser')
-  assert.match(await chooser.innerText(), /No draft link yet/)
+  assert.match(await chooser.innerText(), /Reconnect the drive or computer/)
   assert.equal(await chooser.locator('a, .choice').count(), 0)
   await page.keyboard.press('Escape')
   const search = page.locator('#search')

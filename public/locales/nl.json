@@ -75,6 +75,8 @@
   "newChat": "Nieuwe chat in T3 Code",
   "openHerdr": "Openen in herdr",
   "localMachine": "Lokaal",
+  "notConnected": "Niet verbonden",
+  "reconnect": "Geen verbinding. Sluit de schijf of computer opnieuw aan.",
   "remoteOld": "verouderd",
   "remoteOffline": "offline",
   "remoteMissing": "opdracht ontbreekt",
