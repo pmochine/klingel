@@ -111,3 +111,17 @@ test('Desktop dispatch uses one URI argument. Linux without a display does not n
     assert.equal(draftLink(invalid), null)
   }
 })
+
+test('A remote-only list gives a slow SSH reply its full budget, with or without the page running', async t => {
+  const { env, remote, configure, stub } = fakeMachines(t)
+  mkdirSync(join(remote, 'Prints'))
+  stub('t3', `setTimeout(() => console.log('[]'), 2450)`)
+  const projects = [{ name: 'Cards', path: '~/Prints', machine: 'North' }]
+  for (const flags of [['--demo'], []]) {
+    const { origin } = await start(t, env, flags)
+    configure({ machines: settings.machines, groups: [{ name: 'Shop', projects }], port: Number(new URL(origin).port) })
+    const answer = await cli(env, ['list', '--json'])
+    assert.equal(answer.code, 0, answer.stderr)
+    assert.equal(JSON.parse(answer.stdout)[0].state, 'quiet')
+  }
+})

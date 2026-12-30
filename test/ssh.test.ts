@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { readSettings } from '../src/config.ts'
 import { readMachine, remotePath } from '../src/ssh.ts'
-import { cli } from './helpers.ts'
+import { cli, start } from './helpers.ts'
 import { fakeMachines } from './ssh-fake.ts'
 
 const tricky = "a' b; echo unsafe > touched; $(echo bad) " + '`echo more`' + ' " *'
@@ -27,7 +27,7 @@ test('One non-interactive SSH session reads literal paths, including newlines, q
   assert.equal(calls().length, 1)
   assert.deepEqual(args!.slice(-3), ['--', 'a@winter', 'sh -s'])
   for (const flag of ['-T', '-oBatchMode=yes', '-oStrictHostKeyChecking=yes', '-oForwardAgent=no',
-    '-oForwardX11=no', '-oClearAllForwardings=yes', '-oControlPath=none', '-oPermitLocalCommand=no']) {
+    '-oForwardX11=no', '-oClearAllForwardings=yes', '-oControlPath=none', '-oPermitLocalCommand=no', '-oRemoteCommand=none']) {
     assert.ok(args!.includes(flag), flag)
   }
   const commands = readFileSync(join(remote, 'arguments'), 'utf8').trim().split('\n').map(line => JSON.parse(line))
@@ -112,4 +112,74 @@ test('A remote scan cannot introduce local entries, escape its roots or print ra
     assert.doesNotMatch(result.stderr, /shop/)
     assert.deepEqual(readSettings(file).settings.groups, [])
   }
+})
+
+test('SSH ignores warnings, recognizes unknown folders and never turns a tool failure into quiet', async t => {
+  const { stub, isolate, remote } = fakeMachines(t)
+  isolate()
+  const paths = ['Sale', 'Archive', 'Broken', 'Posters'].map(name => join(remote, name))
+  for (const path of paths) mkdirSync(path)
+  stub('t3', `
+    console.error('Tool update available')
+    const path = process.argv[5]
+    if (path.endsWith('/Sale')) {
+      console.log(JSON.stringify([{threadId:'sale', title:'Sale items too?', status:'idle', waitingForInput:true,
+        settled:false, snoozed:false, link:'https://app.t3.codes/threads/store/sale'}]))
+    } else if (path.endsWith('/Archive')) {
+      console.error("No T3 Code project matches '/disk/archive'. Pass a project id or a path inside a project.")
+      process.exitCode = 1
+    } else if (path.endsWith('/Broken')) {
+      console.log('[]')
+      console.error('Could not read projects.')
+      process.exitCode = 1
+    } else console.log('[]')
+  `)
+  const rows = await readMachine('shop', paths)
+  assert.deepEqual([...rows.values()].map(item => typeof item === 'string' ? item : item.state),
+    ['needs_input', 'quiet', 'unreachable', 'quiet'])
+})
+
+test('Discovery identifies a missing remote command before save, and list explains the SSH PATH', async t => {
+  const { env, remote, configure, file } = fakeMachines(t)
+  mkdirSync(join(remote, 'Paint', 'Brushes', '.git'), { recursive: true })
+  const setup = await cli(env, ['init', '--ssh', 'paint-box', '--yes', '~/Paint'])
+  assert.equal(setup.code, 0)
+  const { origin } = await start(t, env)
+  configure({ ...readSettings(file).settings, port: Number(new URL(origin).port) })
+  const list = await cli(env, ['list'])
+  assert.equal(list.code, 0)
+  assert.match(list.stdout, /t3.*SSH.*PATH/i)
+  assert.doesNotMatch(list.stdout, /offline/)
+  assert.match(setup.stderr, /t3.*SSH.*PATH[\s\S]*ssh paint-box t3 --version/i)
+})
+
+test('A requested remote symlink is a root, while nested symlinks are still skipped', async t => {
+  const { env, remote, file } = fakeMachines(t)
+  for (const name of ['Studio/Labels', 'Other/Hidden']) mkdirSync(join(remote, name, '.git'), { recursive: true })
+  symlinkSync('Studio', join(remote, 'Shortcut'))
+  symlinkSync('../Other', join(remote, 'Studio', 'Nested'))
+  const setup = await cli(env, ['init', '--ssh', 'paint-box', '--yes', '~/Shortcut'])
+  assert.equal(setup.code, 0, setup.stderr)
+  const projects = readSettings(file).settings.groups.flatMap(group => group.projects)
+  assert.deepEqual(projects.map(item => item.name), ['Labels'])
+  assert.match((await cli(env, ['init', '--machine', 'Remote', '~/Shortcut', '--yes'])).stdout, /Nothing new/)
+})
+
+test('A saved SSH alias cannot be added twice under different names', async t => {
+  const { env, remote, file, calls } = fakeMachines(t)
+  mkdirSync(join(remote, 'Labels', '.git'), { recursive: true })
+  const args = ['init', '--ssh', 'paint-box', '--yes', '~/Labels']
+  assert.equal((await cli(env, args)).code, 0)
+  const before = readFileSync(file, 'utf8')
+  const duplicate = await cli(env, [...args, '--machine', 'Paint'])
+  assert.equal(duplicate.code, 1)
+  assert.match(duplicate.stderr, /already.*--machine Remote/i)
+  assert.equal(readFileSync(file, 'utf8'), before)
+  assert.equal(calls().length, 1)
+})
+
+test('A local home expanded by the shell gets a hint before the SSH scan', async t => {
+  const { env, folder } = fakeMachines(t)
+  const result = await cli(env, ['init', '--ssh', 'paint-box', join(folder, 'Studio')])
+  assert.match(result.stderr, /quote.*'~\/Studio'/i)
 })

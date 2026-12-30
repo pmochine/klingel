@@ -13,12 +13,13 @@ entries=0
 unreadable=0
 clipped=0
 truncated=0
-stat_cmd=
-if [ -x /usr/bin/stat ]; then stat_cmd=/usr/bin/stat; elif [ -x /bin/stat ]; then stat_cmd=/bin/stat; fi
-if [ -n "$stat_cmd" ] && "$stat_cmd" -c %Y "$HOME" >/dev/null 2>&1; then
-  stat_args='-c %Y'
-else
-  stat_args='-f %m'
+missing_t3=0
+command -v t3 >/dev/null 2>&1 || missing_t3=1
+stat_cmd=/usr/bin/stat
+if [ ! -x "$stat_cmd" ]; then stat_cmd=/bin/stat; fi
+if "$stat_cmd" -c %Y / >/dev/null 2>&1; then stat_args='-c %Y'
+elif "$stat_cmd" -f %m / >/dev/null 2>&1; then stat_args='-f %m'
+else stat_cmd=
 fi
 repo() {
   latest=0
@@ -26,7 +27,10 @@ repo() {
     for value in $("$stat_cmd" $stat_args "$1/.git/logs/HEAD" "$1/.git/index" "$1/.git/HEAD" 2>/dev/null || :); do
       if [ "$value" -gt "$latest" ] 2>/dev/null; then latest=$value; fi
     done
-    if [ "$latest" = 0 ]; then latest=$("$stat_cmd" $stat_args "$1" 2>/dev/null || printf 0); fi
+    if [ "$latest" = 0 ]; then
+      value=$("$stat_cmd" $stat_args "$1" 2>/dev/null || :)
+      if [ "$value" -gt 0 ] 2>/dev/null; then latest=$value; fi
+    fi
   fi
   printf 'repo\\000%s\\000%s\\000' "$1" "$latest"
 }
@@ -48,15 +52,15 @@ walk() {
   done
 }
 scan() {
-  if [ ! -d "$1" ] || [ -L "$1" ] || [ ! -r "$1" ] || [ ! -x "$1" ]; then
+  if [ ! -d "$1" ] || [ ! -r "$1" ] || [ ! -x "$1" ]; then
     printf 'missing\\000%s\\000' "$2"
   else
     walk "$1" 0
   fi
 }
 ${folders.map((folder, i) => 'scan ' + remotePath(folder) + ' ' + i).join('\n')}
-printf 'stats\\000%s\\000%s\\000%s\\000%s\\000' "$truncated" "$unreadable" "$clipped" "$visited"`
-  const { field, home, finish } = await exchange(host, script)
+printf 'stats\\000%s\\000%s\\000%s\\000%s\\000%s\\000' "$truncated" "$unreadable" "$clipped" "$visited" "$missing_t3"`
+  const { field, home, finish } = await exchange(host, script, 'scan')
   const roots = folders.map(folder => absolutePath(home, folder))
   const repositories: string[] = []
   const activity: Scan['activity'] = {}
@@ -95,7 +99,8 @@ printf 'stats\\000%s\\000%s\\000%s\\000%s\\000' "$truncated" "$unreadable" "$cli
   const unreadable = count(scanLimit)
   const clipped = count(entryLimit)
   const visited = count(scanLimit)
+  const missingT3 = !!count(1)
   finish()
   return { home, repositories: repositories.sort((a, b) => a.localeCompare(b, 'en')), activity, missing,
-    truncated, unreadable, clipped, visited }
+    truncated, unreadable, clipped, visited, missingT3 }
 }

@@ -4,7 +4,7 @@ import { fold, label, machineFor, parseSettings, readSettings, sshHost, type Gro
 import { discover } from './discover.ts'
 import { commandName, configPath } from './meta.ts'
 import { projectPath, shortPath } from './paths.ts'
-import { absolutePath } from './ssh.ts'
+import { absolutePath, ScanTimeout } from './ssh.ts'
 import { scanDepth, scanFolder, type Scan } from './scan.ts'
 import { ask, choose, folderQuestion, recent, type Ask } from './selection.ts'
 import { T3Session, type T3, type KnownProject } from './t3.ts'
@@ -109,7 +109,10 @@ export interface InitOptions {
 function sshSetup(settings: Settings, host: string, name?: string): SshMachine {
   if (!sshHost(host)) throw new Error('Use one SSH host or alias. Put SSH options in your SSH configuration.')
   const prior = settings.machines?.find(item => item.host === host)
-  if (prior && prior.via !== 't3' && (!name || fold(name) === fold(prior.name))) return prior
+  if (prior && prior.via !== 't3') {
+    if (name && fold(name) !== fold(prior.name)) throw new Error(`This SSH host is already saved. Use --machine ${prior.name}.`)
+    return prior
+  }
   let proposed = name ?? 'Remote'
   if (name === undefined) {
     for (let n = 2; settings.machines?.some(item => fold(item.name) === fold(proposed)); n++) proposed = 'Remote ' + n
@@ -152,12 +155,21 @@ async function search(roots: string[], depth: number, machine?: SshMachine) {
     console.error(`${reason}: ${clean(name)}. Skipping it.`)
   }
   if (machine) {
+    for (const root of roots) {
+      const short = shortPath(root)
+      if (short !== root) console.error(`This looks like a local path. For the remote home, quote '${clean(short)}'.`)
+    }
     const message = 'Searching ' + machine.name + ' over SSH …'
     console.error(message)
     const progress = setInterval(() => console.error(message), 3_000)
-    const scan = await discover(machine.host, roots, depth).catch(() => {
+    const scan = await discover(machine.host, roots, depth).catch(error => {
+      if (error instanceof ScanTimeout) throw new Error(`The scan on ${machine.name} timed out. Try a narrower folder.`)
       throw new Error(`Cannot scan ${machine.name}. Check SSH access and the remote folders.`)
     }).finally(() => clearInterval(progress))
+    if (scan.missingT3) {
+      console.error(`The t3 command is missing from the SSH session's PATH on ${machine.name}. Install it there or add it to PATH.`)
+      console.error(`Check with: ssh ${machine.host} t3 --version`)
+    }
     remote = { machine: machine.name, home: scan.home }
     for (const index of scan.missing) missing(roots[index]!, 'Missing or unreadable folder')
     report(scan)

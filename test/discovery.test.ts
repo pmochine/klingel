@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import processes from 'node:child_process'
+import { syncBuiltinESMExports } from 'node:module'
 import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -110,4 +112,47 @@ test('One command adds an SSH computer and starts with only its projects, withou
   assert.equal((await cli(env, ['init', '--ssh=--bad', '--yes'])).code, 1)
   assert.equal(readFileSync(file, 'utf8'), saved)
   assert.equal(calls().length, 3)
+})
+
+test('An invalid or negative activity date cannot spoil a remote folder scan', async t => {
+  const { remote, env, stub, file } = fakeMachines(t)
+  for (const name of ['Old', 'Books']) mkdirSync(join(remote, 'Art', name, '.git'), { recursive: true })
+  stub('stat', `
+    const args = process.argv.slice(2)
+    if (args[0] === '-c' && args[2] === '/') return console.log('100')
+    if (args[0] !== '-c') return console.log('File system\\\\nunsupported option')
+    if (args[2].endsWith('Old')) return console.log('-1')
+    if (args[2].includes('/Books')) return console.log('100')
+    process.exitCode = 1
+  `)
+  stub('ssh', `
+    const fs = require('node:fs')
+    const script = fs.readFileSync(0,'utf8').replaceAll('/usr/bin/stat', process.env.PATH + '/stat')
+    const run = require('node:child_process').spawnSync('/bin/sh', ['-s'], {
+      env:{ ...process.env, HOME: '/unmounted' }, input: script,
+    })
+    process.stdout.write(run.stdout)
+    process.exitCode = run.status
+  `)
+  const result = await cli(env, ['init', '--ssh', 'paint-box', '--yes', join(remote, 'Art')])
+  assert.equal(result.code, 0, result.stderr)
+  assert.deepEqual(readSettings(file).settings.groups[0]!.projects.map(item => item.name), ['Books', 'Old'])
+})
+
+test('SSH discovery has a longer deadline and names a timed-out scan separately from access errors', async t => {
+  const { file, isolate } = fakeMachines(t)
+  isolate()
+  let budget = 0
+  const mock = t.mock.method(processes, 'execFile', (program: string, _args: string[],
+    options: { timeout: number }, callback: (...args: unknown[]) => void) => {
+    assert.equal(program, 'ssh')
+    budget = options.timeout
+    callback({ killed: true, signal: 'SIGKILL', code: null }, Buffer.alloc(0), Buffer.alloc(0))
+    return {}
+  })
+  syncBuiltinESMExports()
+  t.after(() => { mock.mock.restore(); syncBuiltinESMExports() })
+  await assert.rejects(init(['Books'], { ssh: 'paint-box', yes: true }, file), /scan.*timed out.*narrower folder/i)
+  assert.ok(budget > 12_000 && budget <= 60_000)
+  assert.equal(existsSync(file), false)
 })

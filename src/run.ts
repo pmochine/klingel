@@ -10,6 +10,8 @@ export function validSession(name: string) {
   return name !== '.' && name !== '..' && name.length > 0 && !/[/\p{Cc}]/u.test(name)
 }
 
+export const batchTimeout = 12_000
+
 export type Problem = 'missing' | 'unreachable' | 'disconnected' | 'approval'
 
 /** Carries no output of the failed tool, which could contain private data. */
@@ -22,8 +24,10 @@ export class SourceError extends Error {
   }
 }
 
-export function unknownProject(stderr: string, path: string) {
-  return stderr.trim() === `No T3 Code project matches '${path}'. Pass a project id or a path inside a project.`
+// T3 0.1.18 reports the identifier it looked up, which may be an alias.
+// Keep this limited to the specific diagnostic and exit code, never arbitrary errors.
+export function unknownProject(stderr: string) {
+  return /^No T3 Code project matches '.+'\. Pass a project id or a path inside a project\.$/m.test(stderr)
 }
 
 export function readJson(command: string, args: string[], socket?: string, timeout = 5_000): Promise<unknown> {
@@ -38,7 +42,7 @@ export function readJson(command: string, args: string[], socket?: string, timeo
     }, (error, stdout, stderr) => {
       if (error) {
         // A folder that T3 does not know yet simply has no chats.
-        if (command === 't3' && error.code === 1 && unknownProject(stderr, args[3]!)) resolve([])
+        if (command === 't3' && args[0] === 'thread' && error.code === 1 && unknownProject(stderr)) resolve([])
         else reject(new SourceError(error.code === 'ENOENT' ? 'missing' : 'unreachable'))
         return
       }

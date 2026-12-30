@@ -6,7 +6,7 @@ import { readSession } from './herdr.ts'
 import { commandName, defaultPort, initCommand } from './meta.ts'
 import { headless, openLink, openProject, type Open, type Place } from './open.ts'
 import { createOverview, projectId, type Overview, type ProjectView } from './overview.ts'
-import { createRemotes } from './remotes.ts'
+import { createRemotes, remoteWait } from './remotes.ts'
 import type { T3Session } from './t3.ts'
 import { shortPath } from './paths.ts'
 import { readThreads } from './threads.ts'
@@ -33,7 +33,8 @@ export function describe(rows: Row[]) {
     const machine = row.machine ? ' · ' + row.machine : ''
     const pending = row.machine && row.t3.status === 'pending' ? ' · checking' : ''
     const old = row.t3.status === 'stale' ? ' · stale' : ''
-    const offline = row.t3.problem === 'approval' ? ` · start ${commandName} to sign in to T3 Code`
+    const offline = row.t3.problem === 'missing' ? (row.machine ? ' · t3 not found in the SSH session PATH' : ' · t3 not found on PATH')
+      : row.t3.problem === 'approval' ? ` · start ${commandName} to sign in to T3 Code`
       : row.t3.problem === 'disconnected' ? ' · not connected' : row.machine && row.t3.status === 'unavailable' ? ' · offline' : ''
     lines.push(`  ${row.name}${machine} · ${row.state ? words[row.state] : 'unknown'}${old}${offline}${pending} · ${row.machine ? row.path : shortPath(row.path)}`)
     for (const thread of row.threads) lines.push(`    chat "${thread.title}" · ${thread.id}`)
@@ -51,15 +52,16 @@ export function collect(settings: Settings, data: Overview): Row[] {
 }
 
 /** The state of a running server, or null if there is none to ask. */
-async function fromServer(port: number, ready: (data: Overview) => boolean): Promise<Overview | null> {
+async function fromServer(port: number, ready: (data: Overview) => boolean, wait = 20_000): Promise<Overview | null> {
+  const end = Date.now() + wait
   try {
-    for (let round = 0; ; round++) {
+    for (;;) {
       const response = await fetch(`http://127.0.0.1:${port}/api/projects`, { signal: AbortSignal.timeout(5_000), redirect: 'error' })
       if (!response.ok) return null
       const data: unknown = await response.json()
       if (!record(data) || data.version !== 1 || data.demo !== false || !Array.isArray(data.groups)) return null
       const view = data as unknown as Overview
-      if (!view.refreshing || ready(view) || round === 40) return view
+      if (!view.refreshing || ready(view) || Date.now() >= end) return view
       await delay(500)
     }
   } catch {
@@ -81,22 +83,26 @@ export interface CommandOptions {
 async function list(settings: Settings, selected?: string, session?: T3Session) {
   const machine = selected === undefined ? undefined : machineFor(settings, selected)?.name
   const match = (row: ProjectView) => selected === undefined || row.machine === machine
+  const groups = catalog(settings).map(group => ({
+    ...group, projects: group.projects.filter(row => selected === undefined || row.machine?.name === machine),
+  }))
+  const entries = groups.flatMap(group => group.projects)
+  const local = entries.some(item => !item.machine)
+  const mixed = local && entries.some(item => item.machine)
   const deadline = Date.now() + 2_000
   const ready = (data: Overview) => {
     if (!settings.machines?.length || (data.localRefreshing && !machine)) return false
-    if (!machine && Date.now() >= deadline) return true
+    if (mixed && Date.now() >= deadline) return true
     return data.groups.every(group => group.projects.every(row => !match(row) || row.t3.status !== 'pending'))
   }
-  let data = await fromServer(settings.port ?? defaultPort, ready)
+  // A full remote-only list can need several waves of four SSH batches.
+  const wait = local ? undefined : remoteWait(new Set(entries.map(item => item.machine)).size)
+  let data = await fromServer(settings.port ?? defaultPort, ready, wait)
   if (!data) {
-    const groups = catalog(settings).map(group => ({
-      ...group, projects: group.projects.filter(row => selected === undefined || row.machine?.name === machine),
-    }))
-    const entries = groups.flatMap(group => group.projects)
     if (entries.length && entries.every(item => item.machine?.via === 't3')) await session?.login(settings.t3Port, 'linked')
     const overview = createOverview(groups, undefined, Date.now, createRemotes(undefined, Date.now, session))
     const reading = overview.refresh()
-    if (selected === undefined && settings.machines?.length) {
+    if (mixed) {
       // A slow remote must not hold up the local list.
       await Promise.all([overview.refreshLocal(), Promise.race([reading, delay(2_000, undefined, { ref: false })])])
     } else await reading
@@ -121,6 +127,7 @@ async function openByLink(settings: Settings, id: string, machine: string | unde
     const overview = createOverview(groups, undefined, Date.now, createRemotes(undefined, Date.now, options.session))
     await overview.refresh()
     row = find(overview.snapshot())
+    overview.stop()
   }
   if (!row) throw new Error('Project no longer listed.')
   if (row.t3.problem === 'approval') throw new Error(`Start ${commandName} in a terminal and sign in to T3 Code.`)
@@ -172,6 +179,7 @@ export async function command(name: 'list' | 'path' | 'open', text: string, opti
     const overview = createOverview([{ name: project!.group, projects: [project!] }], { readThreads, readSession })
     await overview.refresh()
     target = overview.locate(overview.snapshot().groups[0]!.projects[0]!.id)!
+    overview.stop()
   }
   const open = options.open ?? ((where, to) => openProject(where, to, { cmux: settings.cmux }))
   await open(place, target).catch(() => {

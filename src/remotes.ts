@@ -1,9 +1,13 @@
 import type { Group, Machine } from './config.ts'
 import type { Sample } from './overview.ts'
-import { SourceError, type Problem } from './run.ts'
+import { batchTimeout, SourceError, type Problem } from './run.ts'
 import { readMachine, type Batch } from './ssh.ts'
 import type { T3Session } from './t3.ts'
 import type { ThreadList } from './threads.ts'
+
+const slots = 4
+
+export const remoteWait = (machines: number) => Math.ceil(machines / slots) * batchTimeout + 1_000
 
 interface Remote {
   machine: Machine
@@ -94,7 +98,7 @@ export function createRemotes(read = readMachine, now = Date.now, session?: T3Se
   }
 
   function pump() {
-    while (active < 4 && queue.length) {
+    while (active < slots && queue.length) {
       const remote = queue.shift()!
       const signal = remote.pending!.signal
       if (signal.aborted) continue

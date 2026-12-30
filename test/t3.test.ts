@@ -103,3 +103,17 @@ test('From stand-in t3 and herdr commands to the HTTP answer', async t => {
   assert.equal(project.threads[0].link, 'https://app.t3.codes/threads/sample/wave')
   assert.doesNotMatch(text, /Blue|Grey/)
 })
+
+test('The T3 0.1.18 no-match message can name a different spelling of the same folder', async t => {
+  const { env, folder, stub } = home(t)
+  mkdirSync(join(folder, 'kite'))
+  configure(folder, one)
+  stub('t3', `
+    console.error("No T3 Code project matches '/disk/Summer/kite'. Pass a project id or a path inside a project.")
+    process.exitCode = 1
+  `)
+  const { origin } = await start(t, env)
+  const project = (await settled(origin)).data.groups[0].projects[0]
+  assert.equal(project.state, 'quiet')
+  assert.equal(project.t3.problem, null)
+})

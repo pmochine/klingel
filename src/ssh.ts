@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { posix } from 'node:path'
 import { sshHost } from './config.ts'
-import { SourceError, unknownProject, type Problem } from './run.ts'
+import { batchTimeout, SourceError, unknownProject, type Problem } from './run.ts'
 import { parseThreads, type ThreadList } from './threads.ts'
 
 // No local shell, password prompt, shared control socket or forwarded services.
@@ -9,7 +9,7 @@ import { parseThreads, type ThreadList } from './threads.ts'
 const options = [
   '-T', '-oBatchMode=yes', '-oStrictHostKeyChecking=yes', '-oUpdateHostKeys=no',
   '-oForwardAgent=no', '-oForwardX11=no', '-oClearAllForwardings=yes',
-  '-oControlPath=none', '-oPermitLocalCommand=no', '-oConnectTimeout=4', '-oConnectionAttempts=1',
+  '-oControlPath=none', '-oPermitLocalCommand=no', '-oRemoteCommand=none', '-oConnectTimeout=4', '-oConnectionAttempts=1',
 ]
 
 const fail = (): never => { throw new SourceError('unreachable') }
@@ -27,18 +27,21 @@ export function absolutePath(home: string, path: string) {
   return posix.resolve(home, path === '~' ? '.' : path.startsWith('~/') ? './' + path.slice(2) : path)
 }
 
-async function execute(host: string, script: string, signal?: AbortSignal) {
+export class ScanTimeout extends Error {}
+
+async function execute(host: string, script: string, scan: boolean, signal?: AbortSignal) {
   if (!sshHost(host) || Buffer.byteLength(script) > 1024 * 1024) fail()
   let timedOut = false
-  const bytes = await new Promise<Buffer>((resolve, reject) => {
+  const { bytes, diagnostics } = await new Promise<{ bytes: Buffer, diagnostics: string }>((resolve, reject) => {
     const child = execFile('ssh', [...options, '--', host, 'sh -s'], {
-      shell: false, signal, timeout: 12_000, killSignal: 'SIGKILL',
+      shell: false, signal, timeout: scan ? 60_000 : batchTimeout, killSignal: 'SIGKILL',
       maxBuffer: 8 * 1024 * 1024, encoding: 'buffer',
       env: { ...process.env, SSH_ASKPASS_REQUIRE: 'never' },
-    }, (error, stdout) => {
+    }, (error, stdout, stderr) => {
       timedOut = Boolean(error?.killed && error.signal === 'SIGKILL' && error.code == null && !signal?.aborted)
-      if (error && !timedOut) reject(new SourceError(error.code === 'ENOENT' ? 'missing' : 'unreachable'))
-      else resolve(stdout)
+      if (timedOut && scan) reject(new ScanTimeout())
+      else if (error && !timedOut) reject(new SourceError('unreachable'))
+      else resolve({ bytes: stdout, diagnostics: stderr.toString('utf8') })
     })
     // An early disconnect can close the pipe before the script has been written.
     child.stdin?.on('error', () => {}).end(script)
@@ -46,20 +49,20 @@ async function execute(host: string, script: string, signal?: AbortSignal) {
   try {
     // A timeout can cut the final UTF-8 character in half. Only complete fields count.
     const fields = timedOut ? bytes.subarray(0, bytes.lastIndexOf(0) + 1) : bytes
-    return { reply: new TextDecoder('utf-8', { fatal: true }).decode(fields), timedOut }
+    return { reply: new TextDecoder('utf-8', { fatal: true }).decode(fields), timedOut, diagnostics }
   } catch {
     return fail()
   }
 }
 
 /** NUL framing keeps paths and multi-line JSON intact. Reject startup noise and incomplete replies. */
-export async function exchange(host: string, body: string, signal?: AbortSignal) {
+export async function exchange(host: string, body: string, operation: 'scan' | 'read', signal?: AbortSignal) {
   const script = `set -e
 printf 'K1\\000%s\\000' "$HOME"
 ${body}
 printf 'end\\000'
 `
-  const { reply, timedOut } = await execute(host, script, signal)
+  const { reply, timedOut, diagnostics } = await execute(host, script, operation === 'scan', signal)
   let offset = 0
   function field() {
     const end = reply.indexOf('\0', offset)
@@ -79,7 +82,7 @@ printf 'end\\000'
     const end = reply.indexOf('\0', offset)
     return end === -1 || reply.indexOf('\0', end + 1) === -1
   }
-  return { home, field, finish, interrupted }
+  return { home, field, finish, interrupted, diagnostics }
 }
 
 export type Batch = Map<string, ThreadList | Problem>
@@ -88,21 +91,26 @@ export type Batch = Map<string, ThreadList | Problem>
 export async function readMachine(host: string, paths: string[], signal?: AbortSignal): Promise<Batch> {
   const body = `threads() {
   status=0
+  printf '\\000%s\\000' "$2" >&2
   if [ -d "$1" ]; then
-    t3 thread list --project "$1" --json </dev/null 2>&1 || status=$?
+    t3 thread list --project "$1" --json </dev/null || status=$?
   else
     status=absent
   fi
   printf '\\000%s:%s\\000' "$2" "$status"
 }
 ${paths.map((path, index) => 'threads ' + remotePath(path) + ' ' + index).join('\n')}`
-  const { home, field, finish, interrupted } = await exchange(host, body, signal)
+  const { field, finish, interrupted, diagnostics } = await exchange(host, body, 'read', signal)
+  // SSH itself may print a preamble. Only consult a matching diagnostic for exit 1.
+  const errors = diagnostics.split('\0', 2 * paths.length + 1)
   const result: Batch = new Map()
   for (const [index, path] of paths.entries()) {
     // Only the local deadline can cut a batch short. An early EOF, malformed
     // status, oversized reply or failed SSH command still rejects the batch.
     if (interrupted()) {
-      result.set(path, 'disconnected')
+      // A late start says nothing about the project. Give it the first
+      // turn next time. Rotate a single read that consumed the whole budget.
+      if (!index) result.set(path, 'unreachable')
       return result
     }
     const text = field()
@@ -117,7 +125,7 @@ ${paths.map((path, index) => 'threads ' + remotePath(path) + ' ' + index).join('
     try {
       if (Buffer.byteLength(text) > 2 * 1024 * 1024) fail()
       if (status === '0') result.set(path, parseThreads(JSON.parse(text)))
-      else if (status === '1' && unknownProject(text, absolutePath(home, path))) result.set(path, parseThreads([]))
+      else if (status === '1' && errors[2 * index + 1] === String(index) && unknownProject(errors[2 * index + 2] ?? '')) result.set(path, parseThreads([]))
       else result.set(path, status === '127' ? 'missing' : 'unreachable')
     } catch {
       result.set(path, 'unreachable')
