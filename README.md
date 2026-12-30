@@ -1,4 +1,6 @@
-<!-- Reserved for the banner image at docs/images/banner.webp -->
+<p align="center">
+  <img src="docs/images/banner.webp" width="100%" alt="A brass doorbell panel at a Berlin apartment door. Two bells glow red, and a white glove points at one of them.">
+</p>
 
 <h1 align="center">Klingel</h1>
 
