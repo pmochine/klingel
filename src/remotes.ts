@@ -32,7 +32,7 @@ export function createRemotes(read = readMachine, now = Date.now, session?: T3Se
         next.set(machine.name, remote)
       }
       remote.samples.set(path, {})
-      if (t3) remote.ids.set(path, t3)
+      remote.ids.set(path, t3 ?? '')
     }
     for (const [name, previous] of machines) {
       const current = next.get(name)
@@ -62,22 +62,24 @@ export function createRemotes(read = readMachine, now = Date.now, session?: T3Se
       if (remote.machine.via === 't3') {
         if (!session?.current) throw new SourceError('approval')
         results = await session.current.read(remote.machine, remote.ids, signal)
-        // If a deadline interrupted a long list, start with the remaining projects next time.
-        for (const path of results.keys()) {
-          const id = remote.ids.get(path)!
-          remote.ids.delete(path)
-          remote.ids.set(path, id)
-        }
-      } else results = await read(remote.machine.host, [...remote.samples.keys()], signal)
+      } else results = await read(remote.machine.host, [...remote.ids.keys()], signal)
     } catch (error) {
       if (error instanceof SourceError && error.problem !== 'unreachable') failure = error.problem
     }
     if (signal.aborted) return
+    // A deadline on one drive must not starve the rest of the machine.
+    const partial = results && results.size < remote.samples.size
+    if (results && partial) for (const path of results.keys()) {
+      const id = remote.ids.get(path)!
+      remote.ids.delete(path)
+      remote.ids.set(path, id)
+    }
     const time = now()
-    let online = false
+    let online = !!partial
     for (const [path, sample] of remote.samples) {
-      const result = results?.get(path) ?? failure
       sample.checkingSince = undefined
+      if (results && !results.has(path)) continue
+      const result = results?.get(path) ?? failure
       if (typeof result === 'string') {
         sample.failed = result
       } else {

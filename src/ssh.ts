@@ -27,22 +27,26 @@ export function absolutePath(home: string, path: string) {
   return posix.resolve(home, path === '~' ? '.' : path.startsWith('~/') ? './' + path.slice(2) : path)
 }
 
-async function execute(host: string, script: string, signal?: AbortSignal): Promise<string> {
+async function execute(host: string, script: string, signal?: AbortSignal) {
   if (!sshHost(host) || Buffer.byteLength(script) > 1024 * 1024) fail()
+  let timedOut = false
   const bytes = await new Promise<Buffer>((resolve, reject) => {
     const child = execFile('ssh', [...options, '--', host, 'sh -s'], {
       shell: false, signal, timeout: 12_000, killSignal: 'SIGKILL',
       maxBuffer: 8 * 1024 * 1024, encoding: 'buffer',
       env: { ...process.env, SSH_ASKPASS_REQUIRE: 'never' },
     }, (error, stdout) => {
-      if (error) reject(new SourceError(error.code === 'ENOENT' ? 'missing' : 'unreachable'))
+      timedOut = Boolean(error?.killed && error.signal === 'SIGKILL' && error.code == null && !signal?.aborted)
+      if (error && !timedOut) reject(new SourceError(error.code === 'ENOENT' ? 'missing' : 'unreachable'))
       else resolve(stdout)
     })
     // An early disconnect can close the pipe before the script has been written.
     child.stdin?.on('error', () => {}).end(script)
   })
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    // A timeout can cut the final UTF-8 character in half. Only complete fields count.
+    const fields = timedOut ? bytes.subarray(0, bytes.lastIndexOf(0) + 1) : bytes
+    return { reply: new TextDecoder('utf-8', { fatal: true }).decode(fields), timedOut }
   } catch {
     return fail()
   }
@@ -55,7 +59,7 @@ printf 'K1\\000%s\\000' "$HOME"
 ${body}
 printf 'end\\000'
 `
-  const reply = await execute(host, script, signal)
+  const { reply, timedOut } = await execute(host, script, signal)
   let offset = 0
   function field() {
     const end = reply.indexOf('\0', offset)
@@ -70,7 +74,12 @@ printf 'end\\000'
   function finish() {
     if (field() !== 'end' || offset !== reply.length) fail()
   }
-  return { home, field, finish }
+  function interrupted() {
+    if (!timedOut) return false
+    const end = reply.indexOf('\0', offset)
+    return end === -1 || reply.indexOf('\0', end + 1) === -1
+  }
+  return { home, field, finish, interrupted }
 }
 
 export type Batch = Map<string, ThreadList | Problem>
@@ -84,14 +93,22 @@ export async function readMachine(host: string, paths: string[], signal?: AbortS
   else
     status=absent
   fi
-  printf '\\000%s\\000' "$status"
+  printf '\\000%s:%s\\000' "$2" "$status"
 }
-${paths.map(path => 'threads ' + remotePath(path)).join('\n')}`
-  const { home, field, finish } = await exchange(host, body, signal)
+${paths.map((path, index) => 'threads ' + remotePath(path) + ' ' + index).join('\n')}`
+  const { home, field, finish, interrupted } = await exchange(host, body, signal)
   const result: Batch = new Map()
-  for (const path of paths) {
+  for (const [index, path] of paths.entries()) {
+    // Only the local deadline can cut a batch short. An early EOF, malformed
+    // status, oversized reply or failed SSH command still rejects the batch.
+    if (interrupted()) {
+      result.set(path, 'disconnected')
+      return result
+    }
     const text = field()
-    const status = field()
+    const trailer = field()
+    if (!trailer.startsWith(index + ':')) fail()
+    const status = trailer.slice(trailer.indexOf(':') + 1)
     if (status === 'absent' && !text) {
       result.set(path, 'disconnected')
       continue

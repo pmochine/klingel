@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { catalog, type Settings } from '../src/config.ts'
@@ -123,6 +123,41 @@ test('An explicit environment can supply a draft without borrowing another machi
   assert.equal(rows[2]!.draft, null)
   assert.equal(rows[3]!.draft, 't3code://new/draft?environmentId=desk%3Aone&projectId=book')
   assert.equal(rows[5]!.draft, null)
+})
+
+test('A stalled remote folder keeps complete results and the next batch starts with the untried projects', async t => {
+  const { stub, folder, isolate } = fakeMachines(t)
+  isolate()
+  const script = join(folder, 'batch')
+  const good = ['K1', '/examples', '[]', '0:0', ''].join('\0')
+  stub('ssh', `
+    const fs = require('node:fs')
+    fs.readFileSync(0)
+    process.stdout.write(${JSON.stringify(good)})
+    process.stdout.write(Buffer.from([91, 123, 34, 240, 159]))
+    setTimeout(() => process.exit(1), 30000)
+  `)
+  let clock = 0
+  const settings = {
+    machines: [{ name: 'Desk', host: 'winter' }],
+    groups: [{ name: 'Drawings', projects: ['Red', 'Green', 'Blue'].map(name =>
+      ({ name, machine: 'Desk', path: '/examples/' + name })) }],
+  }
+  const overview = createOverview(catalog(settings), local, () => clock)
+  await overview.refresh()
+  const rows = () => overview.snapshot().groups[0]!.projects
+  assert.deepEqual(rows().map(row => row.t3.status), ['ok', 'unavailable', 'pending'])
+  assert.equal(rows()[1]!.t3.problem, 'disconnected')
+  const complete = good + ['[]', '1:0', '[]', '2:0', 'end', ''].join('\0')
+  stub('ssh', `
+    const fs = require('node:fs')
+    fs.writeFileSync(${JSON.stringify(script)}, fs.readFileSync(0))
+    process.stdout.write(${JSON.stringify(complete)})
+  `)
+  clock += 15_000
+  await overview.refresh()
+  assert.match(readFileSync(script, 'utf8'), /Blue' 0[\s\S]*Red' 1[\s\S]*Green' 2/)
+  assert.ok(rows().every(row => row.t3.status === 'ok'))
 })
 
 test('A real server with twenty fake SSH destinations never waits on the slowest for local data', async t => {
