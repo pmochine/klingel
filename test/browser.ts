@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { Browser, BrowserContextOptions, Page } from 'playwright'
+import { languages } from '../public/languages.js'
 import { demo } from '../src/demo.ts'
+import { commandName } from '../src/meta.ts'
 import { fixed } from '../src/live.ts'
 import { serve } from '../src/server.ts'
 import { checkDisks, diskExample } from './browser-disks.ts'
@@ -296,8 +298,60 @@ async function checkUpdates(browser: Browser) {
   console.log('15 s interval, pause in hidden tab, focus, lost connection and revoked access checked')
 }
 
+async function checkOpeningAndSetup(browser: Browser) {
+  const errors: string[] = []
+  const desktop = await context(browser, origin, { viewport: { width: 1440, height: 900 } }, errors)
+  await desktop.page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'Linux x86_64' }))
+  await desktop.page.goto(origin)
+  await desktop.page.locator('#view-all').click()
+  const empty = desktop.page.locator('.row').filter({ hasText: 'stencil' })
+  assert.equal(await empty.getAttribute('href'), null)
+  opened.length = 0
+  await Promise.all([desktop.page.waitForResponse('**/api/open'), empty.click()])
+  assert.deepEqual(opened, ['t3 /sample/p8'])
+  await desktop.created.close()
+
+  const { created, page } = await context(browser, origin, { ...devices['iPhone 14'], viewport: { width: 390, height: 844 } }, errors)
+  await page.route('**/api/projects', async route => {
+    const response = await route.fetch()
+    const data = await response.json()
+    const local = data.groups[0].projects[8]
+    local.draft = 't3code://new/draft?environmentId=sample&projectId=blue&other=value'
+    const machines = ['approval', 'missing'].map(problem => ({
+      ...local, name: problem, id: problem, state: null, draft: null, machine: 'Studio',
+      t3: { status: 'unavailable', asOf: null, problem },
+    }))
+    data.groups = [{ name: 'Paper', projects: [local, ...machines] }]
+    await route.fulfill({ response, json: data })
+  })
+  await page.goto(origin)
+  await page.locator('#view-all').click()
+  const rows = page.locator('.row')
+  assert.equal(await rows.first().getAttribute('href'), 't3code://new')
+  for (const [index, pattern] of [[1, /read-only/], [2, /SSH.*t3.*PATH/]] as const) {
+    await rows.nth(index).tap()
+    assert.match(await page.locator('#chooser').innerText(), pattern)
+    assert.equal(await page.locator('#chooser a, #chooser .choice').count(), 0)
+    await page.keyboard.press('Escape')
+    await page.locator('#chooser').waitFor({ state: 'hidden' })
+  }
+  for (const code of Object.keys(languages)) {
+    await page.locator('#settings-button').tap()
+    await page.locator('#language').selectOption(code)
+    await page.waitForFunction(code => document.documentElement.lang === code, code)
+    await page.locator('#settings .close').tap()
+    const notice = await page.locator('#notice').textContent()
+    assert.ok(notice?.includes(commandName + ' --port 0') && notice.includes('SSH') && notice.includes('PATH'), code)
+    await checkLayout(page, 44)
+  }
+  assert.deepEqual(errors, [])
+  await created.close()
+  console.log('Linux empty project, phone draft validation, SSH PATH and linked sign-in notices in 14 languages checked')
+}
+
 const browser = await (useWebKit ? webkit : chromium).launch()
 try {
+  await checkOpeningAndSetup(browser)
   await checkUpdates(browser)
   const errors: string[] = []
   const target = addressOf(demoServer)

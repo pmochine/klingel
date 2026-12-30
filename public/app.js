@@ -21,6 +21,7 @@ const dialog = /** @type {HTMLDialogElement} */ (element('chooser'))
 const demoDialog = /** @type {HTMLDialogElement} */ (element('demo-chat'))
 const settings = /** @type {HTMLDialogElement} */ (element('settings'))
 const product = document.querySelector('h1')?.textContent ?? ''
+const approvalHint = () => t('approvalHint', { command: '\u2066' + document.body.dataset.command + ' --port 0\u2069' })
 const groups = element('groups')
 const notice = element('notice')
 const reset = element('reset')
@@ -205,7 +206,7 @@ function identity(project) {
   if (project.machine && (!offline(project) || project.t3.asOf)) {
     const { status, problem, asOf } = project.t3
     if (status === 'stale' || status === 'unavailable') {
-      const issue = span('machine-issue', t(status === 'stale' ? 'remoteOld' : problem === 'missing' ? 'remoteMissing' : 'remoteOffline'))
+      const issue = span('machine-issue', t(problem === 'missing' ? 'remoteMissing' : status === 'stale' ? 'remoteOld' : 'remoteOffline'))
       if (asOf) issue.title = t('stale', { source: machine, time: lastSeen(asOf) })
       info.append(' · ', issue)
     }
@@ -216,7 +217,8 @@ function identity(project) {
 
 /** @param {ProjectView} project */
 function phoneLink(project) {
-  return project.draft ? project.draft + '&title=' + encodeURIComponent(project.name) : 't3code://new'
+  const base = draftLink(project.draft)
+  return base ? base + '&title=' + encodeURIComponent(project.name) : 't3code://new'
 }
 
 /** @param {ProjectView} project */
@@ -226,7 +228,7 @@ function rowLink(project) {
   const thread = project.threads[0]
   if (project.threads.length === 1 && thread) return threadLink(thread.link, thread.id, app || byLink(project))
   if (byLink(project)) return project.threads.length ? null : draftLink(project.draft)
-  return !project.threads.length && !mac && project.opens === 't3' ? phoneLink(project) : null
+  return !project.threads.length && !mac && (!local || phone) && project.opens === 't3' ? phoneLink(project) : null
 }
 
 /** @param {ProjectView} project @param {'t3' | 'herdr'} place */
@@ -332,10 +334,12 @@ function showChats(project) {
     paragraph.textContent = text
     chats.append(paragraph)
   }
-  if (project.t3.problem === 'approval') note(t('approvalHint', { product }))
+  const missing = project.machine && project.t3.problem === 'missing'
+  if (missing) note(t('remotePathHint'))
+  else if (project.t3.problem === 'approval') note(approvalHint())
   else if (offline(project)) note(t('reconnect'))
   if (project.t3.status === 'stale' && project.t3.asOf) note(t('stale', { source: 'T3', time: lastSeen(project.t3.asOf) }))
-  if (!offline(project) && project.t3.status === 'unavailable') note(t('unreachable', { source: 'T3 Code' }))
+  if (!missing && !offline(project) && project.t3.status === 'unavailable') note(t('unreachable', { source: 'T3 Code' }))
   if (project.t3.status === 'pending') note(t('asking'))
   if (!offline(project) && !project.threads.length) {
     if (project.t3.status === 'ok') note(t('noChat'))
@@ -351,7 +355,7 @@ function showChats(project) {
       span('state', open ? stateName(thread.state) : offline(project) ? t('remoteOld') : t('badLink')), timestamp(thread.updatedAt))
     chats.append(chat)
   }
-  if (offline(project)) return
+  if (offline(project) || missing) return
   if (byLink(project)) {
     if (draftLink(project.draft)) {
       const link = quickAction(project, 't3')
@@ -521,6 +525,8 @@ function showNotice(projects) {
   const notes = []
   if (disconnected) notes.push(received ? t('lost', { time: lastSeen(received) }) : phone ? t('offline') : t('stopped', { product }))
   if (data?.configError) notes.push(t('invalidConfig'))
+  if (projects.some(p => p.t3.problem === 'approval')) notes.push(approvalHint())
+  if (projects.some(p => p.machine && p.t3.problem === 'missing')) notes.push(t('remotePathHint'))
   const localProjects = projects.filter(project => !project.machine && !offline(project))
   const notFound = localProjects.some(p => p.t3.problem === 'missing')
   if (notFound) notes.push(t('missing'))

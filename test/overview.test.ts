@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { threadLink } from '../public/links.js'
+import { draftLink, threadLink } from '../public/links.js'
 import { catalog } from '../src/config.ts'
 import { parseSession, type Workspace } from '../src/herdr.ts'
 import { createOverview } from '../src/overview.ts'
@@ -207,4 +207,19 @@ test('After a pause the page only warns once the new read hangs', async () => {
   finish()
   await running
   assert.equal(status(), 'ok')
+})
+
+test('Environment IDs match configuration syntax. A T3 thread ID may contain an escaped slash', () => {
+  for (const part of ['odd%2Fname', 'a%26b', 'a%3Db', 'a%20b', 'a%252fb']) {
+    assert.equal(threadLink(`https://app.t3.codes/threads/${part}/red`, 'red'), null, part)
+    assert.equal(draftLink(`t3code://new/draft?environmentId=${part}&projectId=red`), null, part)
+  }
+  for (const id of ['order:returns/stock%3A1.', 'sale & gift=1']) {
+    const encoded = encodeURIComponent(id)
+    const link = threadLink(`https://app.t3.codes/threads/shop/${encoded}`, id, true)
+    assert.equal(link, 't3code://threads/shop/' + encoded)
+    const parsed = new URL(link!)
+    assert.equal(parsed.search, '')
+    assert.deepEqual(parsed.pathname.split('/').slice(1).map(decodeURIComponent), ['shop', id])
+  }
 })

@@ -17,4 +17,4 @@ export const approvalGuide = `Run "${commandName} --port 0" in a terminal and ap
 export const initCommand = `npx ${packageName} init ~/code`
 
 /** Fills the names into the static page files. */
-export const fillNames = (text: string) => text.replaceAll('{{product}}', productName)
+export const fillNames = (text: string) => text.replaceAll('{{product}}', productName).replaceAll('{{command}}', commandName)
