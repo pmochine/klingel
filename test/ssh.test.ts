@@ -66,6 +66,22 @@ test('Untrusted output is bounded and individual failures never become empty cha
   }
 })
 
+test('One huge SSH project cannot hide its neighbours, even if the cutoff splits a character', async t => {
+  const { calls, stub, isolate, remote } = fakeMachines(t)
+  isolate()
+  const names = ['small', 'huge', 'waiting']
+  for (const name of names) mkdirSync(join(remote, name))
+  stub('t3', `
+    if (process.argv[5].endsWith('huge')) console.log('🌊'.repeat(2250000))
+    else console.log(JSON.stringify([{ threadId: 'color', title: 'Sale', status: 'idle',
+      waitingForInput: true, settled: false, snoozed: false }]))
+  `)
+  const result = await readMachine('winter', names)
+  assert.deepEqual([...result.values()].map(item => typeof item === 'string' ? item : item.state),
+    ['needs_input', 'unreachable', 'needs_input'])
+  assert.equal(calls().length, 1)
+})
+
 test('Remote init previews, discovers several roots together and preserves changes on a second scan', async t => {
   const { env, remote, file, configure, calls } = fakeMachines(t)
   const machines = [{ name: 'North', host: 'winter' }]

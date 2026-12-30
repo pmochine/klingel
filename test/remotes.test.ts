@@ -196,6 +196,28 @@ test('A shared SSH deadline keeps waiting chats and retries the interrupted proj
   assert.ok(rows().every(row => row.t3.status === 'ok'))
 })
 
+test('An SSH output limit preserves complete replies and rotates the unfinished projects', async t => {
+  const { stub, isolate, calls, remote } = fakeMachines(t)
+  isolate()
+  let now = 0
+  const projects = Array.from({ length: 6 }, (_, index) => {
+    const name = 'Art ' + index
+    mkdirSync(join(remote, name))
+    return { name, path: '~/' + name, machine: 'Desk' }
+  })
+  stub('t3', "console.log(' '.repeat(1500000) + '[]')")
+  const overview = createOverview(catalog({
+    machines: [{ name: 'Desk', host: 'winter' }], groups: [{ name: 'Art', projects }],
+  }), local, () => now)
+  const rows = () => overview.snapshot().groups[0]!.projects
+  await overview.refresh()
+  assert.deepEqual(rows().map(item => item.t3.status), ['ok', 'ok', 'ok', 'ok', 'ok', 'pending'])
+  now += 15_000
+  await overview.refresh()
+  assert.ok(rows().every(item => item.t3.status === 'ok'))
+  assert.equal(calls().length, 2)
+})
+
 test('A real server with twenty fake SSH destinations never waits on the slowest for local data', async t => {
   const { stub, configure, env, calls, remote, folder } = fakeMachines(t)
   const settings = fleet(20)
