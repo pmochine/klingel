@@ -91,10 +91,9 @@ async function list(settings: Settings, groups: Group[], session?: T3Session) {
   const match = (row: ProjectView) => machines.has(row.machine)
   const local = machines.has(undefined)
   const mixed = local && machines.size > 1
-  const deadline = Date.now() + 2_000
   const ready = (data: Overview) => {
     if (!settings.machines?.length || (data.localRefreshing && local)) return false
-    if (mixed && Date.now() >= deadline) return true
+    if (mixed) return true
     return data.groups.every(group => group.projects.every(row => !match(row) || row.t3.status !== 'pending'))
   }
   // A full remote-only list can need several waves of four SSH batches.
@@ -106,10 +105,8 @@ async function list(settings: Settings, groups: Group[], session?: T3Session) {
     if (canPrompt) await session.login(settings.t3Port, 'linked')
     const overview = createOverview(groups, undefined, Date.now, createRemotes(undefined, Date.now, session))
     const reading = overview.refresh()
-    if (mixed) {
-      // A slow remote must not hold up the local list.
-      await Promise.all([overview.refreshLocal(), Promise.race([reading, delay(2_000, undefined, { ref: false })])])
-    } else await reading
+    if (mixed) await overview.refreshLocal()
+    else await reading
     data = overview.snapshot()
     overview.stop()
   }
