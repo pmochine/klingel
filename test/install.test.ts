@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { languages } from '../public/languages.js'
 import { commandName, packageName, version } from '../src/meta.ts'
@@ -25,6 +25,10 @@ test('The packed package installs into an empty folder and runs as plain JavaScr
   assert.ok(existsSync(bin))
   const run = { ...env, PATH: process.execPath.replace(/\/node$/, '') }
   assert.equal(execFileSync(bin, ['--version'], { env: run, encoding: 'utf8' }), version + '\n')
+  mkdirSync(join(folder, 'code', 'Art', 'shop', '.git'), { recursive: true })
+  assert.match(execFileSync(bin, ['init', 'code', '--yes'], {
+    env: run, cwd: folder, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+  }), /shop[\s\S]*Saved/)
   assert.match(execFileSync('npx', ['--offline', packageName, '--help'], {
     cwd: folder, encoding: 'utf8', env: { ...process.env, npm_config_cache: join(folder, 'npm-cache') },
   }), /Usage:/)

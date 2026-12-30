@@ -18,7 +18,10 @@ const usage = 'Usage:\n' + [
   ['[--port <number>]', 'start the page on 127.0.0.1'],
   ['--demo', 'start with invented projects'],
   ['init [folder...] [--yes]', 'find Git repositories and add them'],
-  ['init --machine <name>', 'find repositories on a remote machine'],
+  ['init --ssh <host> [folder...] --start', 'add an SSH machine and start the page'],
+  ['init --machine <name>', 'find more repositories on a machine'],
+  ['init --depth <levels>', 'search deeper (default 4, maximum 32)'],
+  ['init --recent <days>', 'only add recently active projects'],
   ['list [query] [--json]', 'projects and who is waiting'],
   ['list --machine <name>', 'projects on one machine (or local)'],
   ['path <name>', 'folder of one project'],
@@ -99,6 +102,7 @@ async function main(argv: string[]) {
         demo: { type: 'boolean' }, port: { type: 'string' }, log: { type: 'string' }, yes: { type: 'boolean' },
         json: { type: 'boolean' }, herdr: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean', short: 'v' },
+        depth: { type: 'string' }, recent: { type: 'string' }, ssh: { type: 'string' }, start: { type: 'boolean' },
         disk: { type: 'boolean' }, group: { type: 'boolean' }, machine: { type: 'string' },
       },
     })
@@ -109,7 +113,7 @@ async function main(argv: string[]) {
   if (values.help) return console.log(usage)
   if (values.version) return console.log(version)
   const allowed: Record<string, string[]> = {
-    start: ['demo', 'port', 'log'], init: ['yes', 'machine'], list: ['json', 'machine'], path: ['machine'], open: ['herdr', 'machine'], service: [],
+    start: ['demo', 'port', 'log'], init: ['yes', 'machine', 'depth', 'recent', 'ssh', 'start', 'port'], list: ['json', 'machine'], path: ['machine'], open: ['herdr', 'machine'], service: [],
     relocate: ['disk', 'machine'], rename: ['group', 'machine'], move: ['machine'], hide: ['group', 'machine'], show: ['group', 'machine'], edit: [],
   }
   const key = name ?? 'start'
@@ -117,7 +121,12 @@ async function main(argv: string[]) {
   if (!Object.hasOwn(allowed, key) || !known || Object.keys(values).some(flag => !known.includes(flag))) throw new UsageError()
   if (!name) return start(values)
   if (name === 'start' || (values.group && values.machine !== undefined)) throw new UsageError()
-  if (name === 'init') return init(rest, values.yes === true, configPath, values.machine)
+  if (name === 'init') {
+    if (values.port !== undefined && (!values.start || !/^\d{1,5}$/.test(values.port) || Number(values.port) > 65535)) throw new UsageError()
+    const saved = await init(rest, values)
+    if (values.start && saved) await start(values)
+    return
+  }
   if (name === 'relocate') {
     if (rest.length !== 2) throw new UsageError()
     return console.log(await relocate(rest[0]!, rest[1]!, !!values.disk, configPath, values.machine))
