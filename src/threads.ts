@@ -35,13 +35,14 @@ export function parseThreads(value: unknown): ThreadList {
   let project: string | null = null
   for (const item of value) {
     if (!record(item) || typeof item.threadId !== 'string' || !item.threadId
-      || typeof item.title !== 'string' || typeof item.status !== 'string'
+      || item.threadId.length > 512 || /[\p{Cc}\p{Bidi_Control}]/u.test(item.threadId)
+      || typeof item.title !== 'string' || item.title.length > 8192 || typeof item.status !== 'string'
       || typeof item.settled !== 'boolean' || typeof item.snoozed !== 'boolean'
       || (item.waitingForInput !== undefined && typeof item.waitingForInput !== 'boolean')) {
       throw new Error('Invalid T3 entry')
     }
     environment ??= threadLink(item.link, item.threadId)?.split('/')[4] ?? null
-    if (!project && typeof item.projectId === 'string' && /^[\w:-]+$/.test(item.projectId)) project = item.projectId
+    if (!project && typeof item.projectId === 'string' && /^[\w:-]{1,256}$/.test(item.projectId)) project = item.projectId
     if (item.archivedAt || item.movedTo || item.relationshipToParent === 'subagent') continue
     const timestamp = typeof item.updatedAt === 'string' ? Date.parse(item.updatedAt) : NaN
     const updatedAt = Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null
@@ -50,7 +51,7 @@ export function parseThreads(value: unknown): ThreadList {
     threads.push({
       id: item.threadId,
       // Titles also reach the terminal, so control characters must not survive.
-      title: item.title.replace(/\p{Cc}+/gu, ' '),
+      title: item.title.replace(/[\p{Cc}\p{Bidi_Control}]+/gu, ' '),
       link: threadLink(item.link, item.threadId),
       state: threadState(item.status, item.waitingForInput),
       updatedAt,

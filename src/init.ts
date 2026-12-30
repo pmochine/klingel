@@ -1,13 +1,13 @@
 import { closeSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
-import { label, parseSettings, readSettings, type GroupEntry, type Settings } from './config.ts'
+import { label, machineFor, parseSettings, readSettings, type GroupEntry, type ProjectEntry, type Settings } from './config.ts'
+import { discover, scanDepth, scanLimit, skipped } from './discover.ts'
 import { commandName, configPath } from './meta.ts'
 import { canonical, projectPath, shortPath } from './paths.ts'
+import { absolutePath } from './ssh.ts'
 
-const skipped = new Set(['node_modules', 'vendor', 'worktrees', 'Library'])
-export const scanDepth = 4
-const scanLimit = 20_000
+export { scanDepth }
 
 /**
  * Git repositories below a folder. Linked worktrees and submodules (where .git is a file)
@@ -47,8 +47,11 @@ export function findRepositories(root: string, maxFolders = scanLimit) {
   return { repositories, truncated, unreadable }
 }
 
-function groupFor(groups: GroupEntry[], folder: string) {
-  const holds = (group: GroupEntry) => group.projects.some(project => dirname(projectPath(project.path)) === folder)
+function groupFor(groups: GroupEntry[], folder: string, location: (project: ProjectEntry) => string | undefined) {
+  const holds = (group: GroupEntry) => group.projects.some(project => {
+    const path = location(project)
+    return path !== undefined && dirname(path) === folder
+  })
   const base = basename(folder) || 'projects'
   const names = [base, `${basename(dirname(folder))}/${base}`]
   for (let number = 2; ; number++) {
@@ -66,17 +69,21 @@ function groupFor(groups: GroupEntry[], folder: string) {
 }
 
 /** Adds what is new. Existing entries are never changed or removed. */
-export function plan(settings: Settings, repositories: string[]) {
+export function plan(settings: Settings, repositories: string[], remote?: { machine: string, home: string }) {
   const draft = structuredClone(settings)
-  const known = new Set(draft.groups.flatMap(group => group.projects.map(project => projectPath(project.path))))
+  function location(project: ProjectEntry) {
+    if (project.machine !== remote?.machine) return undefined
+    return remote ? absolutePath(remote.home, project.path) : projectPath(project.path)
+  }
+  const known = new Set(draft.groups.flatMap(group => group.projects.map(location)))
   const additions: { group: string, name: string, path: string }[] = []
   for (const repository of repositories) {
-    const path = canonical(repository)
+    const path = remote ? absolutePath(remote.home, repository) : canonical(repository)
     if (known.has(path)) continue
     known.add(path)
-    const group = groupFor(draft.groups, dirname(path))
+    const group = groupFor(draft.groups, dirname(path), location)
     const name = basename(path)
-    group.projects.push({ name, path: shortPath(path) })
+    group.projects.push({ name, path: shortPath(path, remote?.home), ...(remote && { machine: remote.machine }) })
     additions.push({ group: group.name, name, path })
   }
   return { draft, additions }
@@ -123,10 +130,21 @@ async function confirm(question: string) {
   }
 }
 
-export async function init(folders: string[], yes: boolean, file = configPath) {
+export async function init(folders: string[], yes: boolean, file = configPath, selected?: string) {
   const { settings, raw } = readSettings(file)
+  const machine = selected === undefined ? undefined : machineFor(settings, selected)
+  const roots = folders.length ? folders : ['.']
   const found: string[] = []
-  for (const folder of folders.length ? folders : ['.']) {
+  let remote
+  if (machine) {
+    const scan = await discover(machine.host, roots).catch(() => {
+      throw new Error(`Cannot scan ${machine.name}. Check SSH access and the remote folders.`)
+    })
+    remote = { machine: machine.name, home: scan.home }
+    if (scan.truncated) console.log('Stopped early. Pass a narrower folder to see the rest.')
+    if (scan.unreadable) console.log(`${scan.unreadable} folders could not be read.`)
+    found.push(...scan.repositories)
+  } else for (const folder of roots) {
     if (!lstatSync(canonical(resolve(folder)), { throwIfNoEntry: false })?.isDirectory()) {
       throw new Error('Not a folder: ' + folder)
     }
@@ -135,16 +153,16 @@ export async function init(folders: string[], yes: boolean, file = configPath) {
     if (unreadable) console.log(`${unreadable} folders in ${folder} could not be read.`)
     found.push(...repositories)
   }
-  const { draft, additions } = plan(settings, found)
+  const { draft, additions } = plan(settings, found, remote)
   if (!additions.length) {
     console.log(found.length ? 'Nothing new. All repositories are already listed.' : 'No git repositories found.')
     return
   }
-  console.log('Suggested group and project names')
+  console.log('Suggested group and project names' + (machine ? ' on ' + machine.name : ''))
   let group = ''
   for (const item of additions.toSorted((a, b) => a.group.localeCompare(b.group, 'en'))) {
     if (item.group !== group) console.log('\n' + (group = item.group))
-    console.log(`  + ${item.name}  (${shortPath(item.path)})`)
+    console.log(`  + ${item.name}  (${shortPath(item.path, remote?.home)})`)
   }
   console.log(`\n${additions.length} new ${additions.length === 1 ? 'project' : 'projects'} for ${shortPath(file)}`)
   console.log(`Change names later in Settings > Projects and groups or with ${commandName} rename.`)

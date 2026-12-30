@@ -17,7 +17,7 @@ import { findProgram, install, uninstall } from './service.ts'
 const usage = 'Usage:\n' + [
   ['[--port <number>]', 'start the page on 127.0.0.1'],
   ['--demo', 'start with invented projects'],
-  ['init [folder...] [--yes]', 'find git repositories and add them'],
+  ['init [--machine <name>] [folder...] [--yes]', 'find git repositories and add them'],
   ['--machine <name>', 'select a machine for a project command (or local)'],
   ['list [query] [--json]', 'projects and who is waiting'],
   ['path <name>', 'folder of one project'],
@@ -101,7 +101,7 @@ async function main(argv: string[]) {
   if (values.help) return console.log(usage)
   if (values.version) return console.log(version)
   const allowed: Record<string, string[]> = {
-    start: ['demo', 'port', 'log'], init: ['yes'], list: ['json', 'machine'], path: ['machine'], open: ['herdr', 'machine'], service: [],
+    start: ['demo', 'port', 'log'], init: ['yes', 'machine'], list: ['json', 'machine'], path: ['machine'], open: ['herdr', 'machine'], service: [],
     rename: ['group', 'machine'], move: ['machine'], hide: ['group', 'machine'], show: ['group', 'machine'], edit: [],
   }
   const key = name ?? 'start'
@@ -109,7 +109,7 @@ async function main(argv: string[]) {
   if (!Object.hasOwn(allowed, key) || !known || Object.keys(values).some(flag => !known.includes(flag))) throw new UsageError()
   if (!name) return start(values)
   if (name === 'start' || (values.group && values.machine !== undefined)) throw new UsageError()
-  if (name === 'init') return init(rest, values.yes === true)
+  if (name === 'init') return init(rest, values.yes === true, configPath, values.machine)
   if (name === 'edit') {
     if (rest.length) throw new UsageError()
     return edit()

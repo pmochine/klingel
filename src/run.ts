@@ -21,6 +21,10 @@ export class SourceError extends Error {
   }
 }
 
+export function unknownProject(stderr: string, path: string) {
+  return stderr.trim() === `No T3 Code project matches '${path}'. Pass a project id or a path inside a project.`
+}
+
 export function readJson(command: string, args: string[], socket?: string, timeout = 5_000): Promise<unknown> {
   return new Promise((resolve, reject) => {
     execFile(command, args, {
@@ -33,8 +37,7 @@ export function readJson(command: string, args: string[], socket?: string, timeo
     }, (error, stdout, stderr) => {
       if (error) {
         // A folder that T3 does not know yet simply has no chats.
-        const unknown = `No T3 Code project matches '${args[3]}'. Pass a project id or a path inside a project.`
-        if (command === 't3' && error.code === 1 && stderr.trim() === unknown) resolve([])
+        if (command === 't3' && error.code === 1 && unknownProject(stderr, args[3]!)) resolve([])
         else reject(new SourceError(error.code === 'ENOENT' ? 'missing' : 'unreachable'))
         return
       }
