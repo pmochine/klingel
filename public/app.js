@@ -1,6 +1,7 @@
 import { fillDemoChat } from './demo.js'
 import { counted, digits, isolate, lastSeen, setupLanguage, t, timestamp } from './i18n.js'
 import { threadLink } from './links.js'
+import { setupNames } from './names.js'
 
 /** @import {Snapshot} from '../src/live.ts' */
 /** @import {ProjectView} from '../src/overview.ts' */
@@ -23,8 +24,8 @@ const product = document.querySelector('h1')?.textContent ?? ''
 const groups = element('groups')
 const notice = element('notice')
 const reset = element('reset')
-// WebKit on macOS can skip buttons and selects when tabbing without an explicit tab stop.
-for (const control of document.querySelectorAll('button, select')) control.setAttribute('tabindex', '0')
+// WebKit on macOS can skip controls without an explicit tab stop.
+for (const control of document.querySelectorAll('button, select, input[type=checkbox]')) control.setAttribute('tabindex', '0')
 
 function makeButton() {
   const button = document.createElement('button')
@@ -175,6 +176,7 @@ function projectRow(project) {
   const row = href ? document.createElement('a') : makeButton()
   row.className = 'row'
   row.dataset.key = project.id
+  if (data?.canEdit) row.setAttribute('aria-keyshortcuts', 'F2')
   row.dataset.state = project.state ?? 'unknown'
   const direct = local && !data?.demo && (project.opens === 'herdr' || !project.threads.length)
   if (row instanceof HTMLAnchorElement && href) {
@@ -306,6 +308,7 @@ function laneRow(group) {
   const row = makeButton()
   row.className = 'lane-row'
   row.dataset.key = 'lane-' + group.name
+  if (data?.canEdit) row.setAttribute('aria-keyshortcuts', 'F2')
   row.dataset.state = lane
   row.setAttribute('aria-expanded', String(opened === group.name))
   const details = []
@@ -394,6 +397,7 @@ function groupSection(name, projects, filtered) {
   section.open = !folded.has(name)
   const summary = document.createElement('summary')
   summary.dataset.key = 'group-' + name
+  if (data?.canEdit) summary.setAttribute('aria-keyshortcuts', 'F2')
   const title = document.createElement('h2')
   title.append(isolate(name))
   title.title = name
@@ -440,8 +444,10 @@ function showNotice(projects) {
 /** @param {string} key */
 function restoreFocus(key) {
   const target = Array.from(document.querySelectorAll('[data-key]')).find(el => el instanceof HTMLElement && el.dataset.key === key)
-  if (target instanceof HTMLElement) target.focus({ preventScroll: true })
-  else search.focus({ preventScroll: true })
+  if (target instanceof HTMLElement) {
+    target.focus({ preventScroll: true })
+    if (target.closest('#name-list')) target.scrollIntoView({ block: 'nearest' })
+  } else search.focus({ preventScroll: true })
 }
 
 /** @param {string} text */
@@ -454,6 +460,7 @@ function render() {
   const key = active instanceof HTMLElement && active.dataset.key
   const projects = data?.groups.flatMap(group => group.projects) ?? []
   showNotice(projects)
+  names.access(data?.canEdit === true)
   if (!data) {
     if (dialog.open) dismiss(dialog)
     element('chats').replaceChildren()
@@ -519,6 +526,11 @@ for (const name of /** @type {const} */ (['waiting', 'all'])) {
 narrow.addEventListener('change', () => render())
 const settingsButton = element('settings-button')
 settingsButton.addEventListener('click', () => present(settings, settingsButton))
+const names = setupNames({ element, product, present, dismiss, changed })
+const manage = element('manage')
+manage.addEventListener('click', () => {
+  if (data?.canEdit) void names.open(manage, data.demo)
+})
 search.addEventListener('input', () => { temporary.clear(); if (data) render() })
 filter.addEventListener('click', () => { needsOnly = !needsOnly; temporary.clear(); render() })
 reset.addEventListener('click', () => {
@@ -529,7 +541,19 @@ reset.addEventListener('click', () => {
   search.focus()
 })
 document.addEventListener('keydown', event => {
-  if (dialog.open || demoDialog.open || settings.open || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return
+  if (layers.length || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return
+  const from = document.activeElement
+  if (event.key === 'F2' && data?.editRevision && from instanceof HTMLElement && from.matches('[aria-keyshortcuts="F2"]')) {
+    event.preventDefault()
+    const key = from.dataset.key
+    for (const group of data.groups) {
+      const project = group.projects.find(item => item.id === key)
+      if (project || key === 'lane-' + group.name || key === 'group-' + group.name) {
+        void names.open(from, data.demo, { revision: data.editRevision, group: group.name, project: project?.name })
+        break
+      }
+    }
+  }
   if (event.key === '/' && document.activeElement !== search) {
     event.preventDefault()
     search.focus()
@@ -540,6 +564,7 @@ document.addEventListener('keydown', event => {
 /** @type {{modal: HTMLDialogElement, from: HTMLElement}[]} */
 const layers = []
 let goingBack = false
+let returnedByBack = false
 // A reload starts with a fresh list, even when it replaced an open dialog.
 if (history.state?.dialogs) history.replaceState(null, '')
 
@@ -560,10 +585,13 @@ function dismiss(modal) {
 }
 
 window.addEventListener('popstate', event => {
+  // A fast tap on the same row after browser Back can still have a click count of two.
+  returnedByBack = !goingBack
   goingBack = false
   const depth = event.state?.dialogs ?? 0
   for (const { modal, from } of layers.splice(depth).reverse()) {
     modal.close()
+    names.closed(modal)
     if (modal === dialog) selected = ''
     // A refresh may have replaced the button that opened the dialog.
     if (from.isConnected) from.focus({ preventScroll: true })
@@ -573,12 +601,15 @@ window.addEventListener('popstate', event => {
 
 // The second half of a double click can land on the newly opened dialog or its backdrop.
 document.addEventListener('click', event => {
-  if (event.detail > 1 && event.target instanceof Element && event.target.closest('button, a, dialog')) {
+  const fresh = returnedByBack
+  returnedByBack = false
+  if (!fresh && event.detail > 1 && event.target instanceof Element
+    && (event.target.closest('button, a') || event.target.matches('dialog'))) {
     event.preventDefault()
     event.stopPropagation()
   }
 }, true)
-for (const modal of [dialog, demoDialog, settings]) {
+for (const modal of document.querySelectorAll('dialog')) {
   modal.querySelector('.close')?.addEventListener('click', () => dismiss(modal))
   modal.addEventListener('cancel', event => {
     event.preventDefault()
@@ -595,6 +626,31 @@ for (const modal of [dialog, demoDialog, settings]) {
 let loading = null
 let timer = 0
 let nextCycle = 0
+let changedDuringRefresh = false
+
+/** @param {string} before @param {string} after @param {boolean} group */
+function changed(before, after, group) {
+  const query = searchText(search.value.trim())
+  if (query && searchText(before).includes(query) && !searchText(after).includes(query)) search.value = after
+  if (group && before !== after) {
+    if (opened === before) opened = after
+    if (temporary.delete(before)) temporary.add(after)
+    if (collapsed.delete(before)) {
+      collapsed.add(after)
+      try { localStorage.setItem(storageKey, JSON.stringify([...collapsed])) } catch { /* Only in this tab. */ }
+    }
+    for (const { from } of layers) {
+      for (const prefix of ['lane-', 'group-']) {
+        if (from.dataset.key === prefix + before) from.dataset.key = prefix + after
+      }
+    }
+  }
+  if (loading) {
+    changedDuringRefresh = true
+    loading.abort()
+  } else void refresh()
+}
+
 async function refresh() {
   window.clearTimeout(timer)
   if (document.hidden || loading) return
@@ -615,6 +671,7 @@ async function refresh() {
     }
     if (!response.ok) throw new Error('Request failed')
     const next = await response.json()
+    if (request.signal.aborted) return
     if (next.version !== 1 || !Array.isArray(next.groups)) throw new Error('Unknown format')
     data = next
     denied = false
@@ -626,7 +683,10 @@ async function refresh() {
   } finally {
     window.clearTimeout(timeout)
     loading = null
-    if (!document.hidden) {
+    if (changedDuringRefresh) {
+      changedDuringRefresh = false
+      void refresh()
+    } else if (!document.hidden) {
       render()
       const wait = data?.refreshing ? 1_500 : Math.max(1_500, nextCycle - Date.now())
       timer = window.setTimeout(refresh, disconnected ? 15_000 : wait)

@@ -95,7 +95,7 @@ export async function checkThemes(page: Page, origin: string) {
 
 async function checkLabels(page: Page, code: string) {
   const clipped = await page.evaluate(() => {
-    const labels = 'h1, h2, .detail, .state, time, button, .name, summary, footer, #settings, #settings label'
+    const labels = 'h1, h2, .detail, .state, time, button, .name, summary, footer, #settings, #settings label, #names, #editor, .edit-field, #edit-form p, #names p'
     const result = Array.from(document.querySelectorAll(labels)).filter(node =>
       node.clientWidth > 1 && node.scrollWidth > node.clientWidth + 1).map(node => node.textContent)
     if (document.documentElement.scrollWidth > innerWidth) result.push('page')
@@ -122,12 +122,29 @@ export async function checkLanguages(page: Page, origin: string) {
     await menu.selectOption(code)
     await wait(code)
     assert.equal(await html.getAttribute('dir'), code === 'ar' ? 'rtl' : 'ltr')
+    assert.ok(await page.locator('#settings select').evaluateAll(nodes =>
+      nodes.every(node => node.getBoundingClientRect().height >= 44)))
     assert.equal(await page.locator('#settings-title').textContent(), translations.settings)
     assert.equal(await page.locator('footer').textContent(), translations.unofficial)
     assert.equal(await page.locator('#search').getAttribute('placeholder'), translations.search)
     assert.equal(await page.locator('.row .name bdi').first().textContent(), 'paper-kite')
     assert.equal(await page.locator('.row .state').first().textContent(), translations.needs_input)
     await checkLabels(page, code)
+    await page.locator('#manage').tap()
+    await page.locator('.project-name').first().waitFor()
+    assert.equal(await page.locator('#names-title').textContent(), translations.manage)
+    assert.equal(await page.locator('.name-row').count(), 17)
+    await checkLabels(page, code)
+    await page.locator('.project-name').first().tap()
+    assert.equal(await page.locator('#edit-title').textContent(), translations.editProject)
+    assert.equal(await page.locator('#name-scope').textContent(),
+      translations.nameScope.replace('{product}', await page.locator('h1').textContent()))
+    assert.equal(await page.locator('#edit-name').inputValue(), 'paper-kite')
+    assert.equal(await page.locator('#save-name').textContent(), translations.save)
+    await checkLabels(page, code)
+    await page.locator('#editor .close').tap()
+    await page.locator('#names .close').tap()
+    await page.locator('#settings').waitFor()
     await page.keyboard.press('Escape')
     await page.locator('#view-all').click()
     await checkLabels(page, code)
@@ -151,5 +168,5 @@ export async function checkLanguages(page: Page, origin: string) {
   await wait('ja')
   await page.locator('#mode').selectOption('dark')
   assert.equal(await html.getAttribute('data-scheme'), 'dark')
-  console.log('All languages, both views, 390 px, automatic choice, reload and blocked storage checked')
+  console.log('All languages, both views, the name editor at 390 px, automatic choice, reload and blocked storage checked')
 }

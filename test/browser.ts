@@ -5,6 +5,7 @@ import type { Browser, BrowserContextOptions, Page } from 'playwright'
 import { demo } from '../src/demo.ts'
 import { fixed } from '../src/live.ts'
 import { serve } from '../src/server.ts'
+import { editByKeyboard, editByTouch } from './editing.ts'
 import { example } from './example.ts'
 import { checkDialogs, checkSlowOpen } from './interactions.ts'
 import { checkLanguages, checkThemes } from './preferences.ts'
@@ -283,6 +284,23 @@ try {
     await trial.created.close()
   }
   console.log('Long and empty labels, double clicks, Back, refresh, reload and missing T3 checked')
+  for (const mobile of [true, false]) {
+    const state = demo()
+    const editing = await serve({ live: () => state, port: 0, demo: true })
+    try {
+      const url = addressOf(editing)
+      const trial = await context(browser, url, mobile
+        ? { ...devices['iPhone 14'], locale: 'ar-EG', viewport: { width: 390, height: 844 } }
+        : { ...devices['Desktop Safari'], viewport: { width: 1440, height: 900 }, locale: 'de-DE', colorScheme: 'dark' }, errors)
+      if (mobile) await editByTouch(trial.page, url)
+      else await editByKeyboard(trial.page, url)
+      await trial.created.close()
+    } finally {
+      editing.close()
+      editing.closeAllConnections()
+    }
+  }
+  console.log('Touch and keyboard edits, move, hide, restore, reset, Back, refresh and reload checked')
   assert.deepEqual(errors, [])
   for (const width of [390, 1440]) {
     for (const theme of ['light', 'dark'] as const) await inspect(browser, width, theme)

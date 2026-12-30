@@ -90,6 +90,54 @@
         <option value="forest" data-i18n="forest"></option>
       </select>
     </label>
+    <div class="choices" id="manage-choice" hidden>
+      <button type="button" class="choice" id="manage" aria-haspopup="dialog">
+        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m15 5 4 4M4 20l4.5-1L21 6.5l-3.5-3.5L5 15.5z"/>
+        </svg>
+        <span data-i18n="manage"></span>
+      </button>
+    </div>
+  </dialog>
+  <dialog id="names" aria-labelledby="names-title">
+    <div class="heading">
+      <h2 id="names-title" data-i18n="manage"></h2>
+      <button type="button" class="close" data-label="close" autofocus>
+        <svg width="16" height="16" viewBox="0 0 22 22" aria-hidden="true">
+          <path d="M5 5 17 17M5 17 17 5"/>
+        </svg>
+      </button>
+    </div>
+    <div class="name-search">
+      <input id="find-name" type="search" dir="auto" data-label="findName" autocomplete="off" spellcheck="false">
+    </div>
+    <p class="dialog-note" id="demo-edits" data-i18n="demoEdits" hidden></p>
+    <p id="name-status" class="dialog-note" role="status"></p>
+    <div id="name-list"></div>
+  </dialog>
+  <dialog id="editor" aria-labelledby="edit-title" aria-describedby="name-scope">
+    <form id="edit-form" autocomplete="off">
+      <div class="heading">
+        <h2 id="edit-title"></h2>
+      </div>
+      <p class="dialog-note" id="name-scope"></p>
+      <label class="edit-field">
+        <span data-i18n="displayName"></span>
+        <input type="text" id="edit-name" dir="auto" aria-describedby="reset-name" autofocus spellcheck="false">
+      </label>
+      <p class="dialog-note" id="reset-name" data-i18n="resetName"></p>
+      <label class="edit-field" id="group-field">
+        <span data-i18n="group"></span>
+        <select id="edit-group" dir="auto"></select>
+      </label>
+      <label id="visibility"><input id="edit-visible" type="checkbox"><span data-i18n="visible"></span></label>
+      <p class="dialog-note" id="hidden-parent" data-i18n="groupHidden" hidden></p>
+      <p id="edit-error" role="alert"></p>
+      <div class="edit-actions">
+        <button type="button" class="close" data-i18n="cancel"></button>
+        <button type="submit" id="save-name" data-i18n="save"></button>
+      </div>
+    </form>
   </dialog>
   <dialog id="chooser" aria-labelledby="project">
     <div class="heading">

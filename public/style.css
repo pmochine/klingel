@@ -327,6 +327,67 @@ dialog::backdrop { background: rgb(0 0 0 / 50%) }
   border-radius: .5rem;
   cursor: pointer;
 }
+/* A child dialog takes the place of its parent until Back or Escape. */
+:is(#settings, #names):has(~ :is(#names, #editor)[open]) { visibility: hidden }
+:is(#settings, #names):has(~ :is(#names, #editor)[open])::backdrop { background: transparent }
+#manage { color: var(--ink) }
+#manage::after {
+  content: "";
+  margin-inline: auto .25rem;
+  width: .375rem;
+  height: .375rem;
+  border-block-start: 1.5px solid var(--muted);
+  border-inline-end: 1.5px solid var(--muted);
+  transform: rotate(45deg);
+}
+[dir=rtl] #manage::after { transform: rotate(-45deg) }
+#names[open] { display: flex; flex-direction: column; max-height: min(80dvh, 39rem) }
+#name-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain }
+.name-search { padding: .375rem .625rem .5rem }
+#find-name, #edit-name, #edit-group {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--touch);
+  padding: .375rem .625rem;
+  background: var(--control);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  font-size: 1rem;
+}
+#find-name:placeholder-shown { direction: inherit }
+#find-name::placeholder { color: var(--muted); opacity: 1 }
+#name-list section + section { border-top: 1px solid var(--line); margin-top: .375rem; padding-top: .375rem }
+.name-row {
+  display: flex;
+  gap: .625rem;
+  align-items: center;
+  width: 100%;
+  border-radius: .5rem;
+  padding: .375rem .625rem;
+}
+.name-row bdi { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: match-parent }
+.name-row svg { width: .9375rem; height: .9375rem; color: var(--muted); margin-inline-start: auto; stroke-width: 1.75 }
+.name-row small { flex: none; color: var(--muted); font-weight: 400 }
+.name-row.group-name { font-weight: 600 }
+.name-row.project-name { padding-inline-start: 1.625rem }
+.project-name bdi { font: .9em ui-monospace, "SF Mono", Menlo, monospace }
+.name-row[data-hidden=true] bdi { color: var(--muted) }
+#edit-form { padding: .375rem .625rem .125rem }
+#edit-form .heading, #edit-form p { padding-inline: 0 }
+#edit-form p, #names p { font-size: .8125rem; overflow-wrap: anywhere }
+#name-status:empty, #edit-error:empty { display: none }
+#edit-form .heading { margin-bottom: .125rem }
+.edit-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: .3125rem; margin-top: .875rem; font-weight: 500 }
+.edit-field input, .edit-field select { font-weight: 400 }
+#visibility { display: flex; align-items: center; gap: .5rem; min-height: var(--touch); margin-top: .5rem; cursor: pointer }
+#edit-visible { margin: 0; width: 1rem; height: 1rem; accent-color: var(--ink); cursor: pointer }
+#edit-error { color: var(--failed); padding-block: .375rem }
+.edit-actions { border-top: 1px solid var(--line); display: flex; justify-content: flex-end; gap: .5rem; margin-top: .625rem; padding-block: .75rem .375rem }
+.edit-actions button { padding: .375rem .875rem; border-radius: .5rem; color: var(--ink); font-weight: 500; text-align: center; overflow-wrap: anywhere }
+#save-name { background: var(--ink); color: var(--surface) }
+#save-name:focus-visible { outline-color: var(--surface); outline-offset: -4px }
+#save-name:disabled { cursor: wait }
 #chats p, .dialog-note { color: var(--muted); padding: .25rem .625rem }
 .chat { display: grid; grid-template-columns: 1fr auto; gap: .125rem .75rem; padding: .5rem .625rem; border-radius: .5rem }
 .chat .title { grid-column: 1 / -1; font-weight: 500 }
@@ -365,6 +426,7 @@ dialog::backdrop { background: rgb(0 0 0 / 50%) }
 footer { margin-top: 3rem; text-align: center; font-size: .6875rem; color: var(--muted) }
 
 @media (hover: hover) {
+  .name-row:hover { background: var(--hover) }
   #settings-button:hover { color: var(--ink); background: var(--hover) }
   .item:hover .row, .lane-row:hover, .chat-line[href]:hover, .chat[href]:hover, summary:hover, .close:hover, .choice:hover, .quick:hover, #attention:enabled:hover, #reset:hover { background: var(--hover) }
   summary:hover, .choice:hover, .quick:hover, #attention:enabled:hover { color: var(--ink) }
@@ -373,6 +435,28 @@ footer { margin-top: 3rem; text-align: center; font-size: .6875rem; color: var(-
 }
 [hidden] { display: none !important }
 @media (hover: none) { .actions { display: none } }
+/* Native WebKit selects can ignore min-height on a phone. Keep a full touch target. */
+@media (pointer: coarse) {
+  #settings label, #group-field { position: relative }
+  #settings select, #edit-group {
+    appearance: none;
+    min-height: var(--touch);
+    padding-right: 1.75rem;
+  }
+  [dir=rtl] #settings select, [dir=rtl] #edit-group { padding-left: 1.75rem; padding-right: .625rem }
+  #settings label::after, #group-field::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    border-bottom: 1.5px solid var(--muted);
+    border-right: 1.5px solid var(--muted);
+    width: .375rem;
+    height: .375rem;
+    transform: translateY(-2px) rotate(45deg);
+    inset-inline-end: 1.375rem;
+  }
+  #group-field::after { inset-inline-end: .75rem; bottom: calc(var(--touch) / 2 - .25rem) }
+}
 @media (max-width: 64rem) { #groups { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
 @media (max-width: 44rem) {
   body { font-size: .9375rem }

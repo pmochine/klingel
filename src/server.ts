@@ -13,6 +13,7 @@ import { openProject, type Open } from './open.ts'
 const assets = new Map([
   ['/', 'text/html; charset=utf-8'],
   ['/app.js', 'text/javascript; charset=utf-8'],
+  ['/names.js', 'text/javascript; charset=utf-8'],
   ['/theme.js', 'text/javascript; charset=utf-8'],
   ['/languages.js', 'text/javascript; charset=utf-8'],
   ['/i18n.js', 'text/javascript; charset=utf-8'],
