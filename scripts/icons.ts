@@ -11,7 +11,8 @@ try {
   for (const size of [180, 192, 512]) {
     const file = size === 180 ? 'apple-touch-icon' : 'icon-' + size
     await page.setViewportSize({ width: size, height: size })
-    await page.setContent('<style>body{margin:0}svg{display:block;width:100%;height:auto}</style>' + svg)
+    // Leave room for the circular mask without changing the source artwork.
+    await page.setContent('<style>body{margin:0;background:#000}svg{display:block;width:96%;height:auto;margin:2%}</style>' + svg)
     writeFileSync('public/' + file + '.png', await page.screenshot())
   }
 } finally {

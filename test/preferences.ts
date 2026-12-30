@@ -29,10 +29,45 @@ function minimumContrast(colors: Record<string, string>) {
   return minimum
 }
 
+async function checkIcons(page: Page) {
+  const favicons = await page.locator('link[rel=icon]').evaluateAll(links => links.map(link => link.getAttribute('href')))
+  assert.deepEqual(favicons, ['/icon-192.png', '/icon.svg'])
+  const sizes = await page.evaluate(async () => {
+    const manifest = await (await fetch('/manifest.webmanifest')).json()
+    const files = manifest.icons.filter((icon: { purpose: string }) => icon.purpose.includes('maskable'))
+    const images = [document.querySelector<HTMLLinkElement>('link[rel=apple-touch-icon]')!.href,
+      ...files.map((icon: { src: string }) => icon.src)]
+    return Promise.all(images.map(async src => {
+      const image = new Image()
+      image.src = src
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      const size = canvas.height = canvas.width = image.naturalWidth
+      const context = canvas.getContext('2d')!
+      context.drawImage(image, 0, 0)
+      const pixels = context.getImageData(0, 0, size, size).data
+      let peak = 0
+      for (let i = 0; i < pixels.length; i += 4) {
+        const value = pixels[i]!
+        if (value !== pixels[i + 1] || value !== pixels[i + 2] || pixels[i + 3] !== 255) throw Error('Unexpected color')
+        if (!value) continue
+        peak = Math.max(peak, value)
+        const x = Math.abs(i / 4 % size + 0.5 - size / 2)
+        const y = Math.abs(Math.floor(i / 4 / size) + 0.5 - size / 2)
+        if (Math.hypot(x + 0.5, y + 0.5) > size * 0.4) throw Error('Icon outside the maskable area')
+      }
+      if (peak !== 245 || size !== image.naturalHeight) throw Error('Unexpected artwork')
+      return size
+    }))
+  })
+  assert.deepEqual(sizes, [180, 192, 512])
+}
+
 export async function checkThemes(page: Page, origin: string) {
   await page.emulateMedia({ colorScheme: 'light' })
   await page.goto(origin)
   await page.locator('.lane-row').first().waitFor()
+  await checkIcons(page)
   const button = page.locator('#settings-button')
   const mode = page.locator('#mode')
   const palette = page.locator('#palette')
