@@ -44,7 +44,9 @@ export function watched(file: string, log: Log, session?: T3Session) {
     }
   }
   let seen = ''
-  let live = load(readSettings(file))
+  const initial = readSettings(file)
+  let previous = initial.raw
+  let live = load(initial)
   async function reload() {
     try {
       const stats = await stat(file).catch(error => {
@@ -54,7 +56,13 @@ export function watched(file: string, log: Log, session?: T3Session) {
       if (next !== seen) {
         const raw = stats ? await readFile(file, 'utf8') : null
         seen = next
-        live = load({ settings: raw === null ? { groups: [] } : parseSettings(raw), raw })
+        if (raw !== previous) {
+          const settings = raw === null ? { groups: [] } : parseSettings(raw)
+          // configure() keeps unchanged batches and cancels removed machines.
+          live.overview.stop({ keepRemotes: true })
+          live = load({ settings, raw })
+          previous = raw
+        } else live.configError = false
       }
     } catch {
       if (!live.configError) log('config')

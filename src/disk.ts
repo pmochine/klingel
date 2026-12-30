@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { SourceError } from './run.ts'
 
 // Check a shared mount once per refresh. An unavailable mount should cost
@@ -23,31 +23,52 @@ export function checkMounted(available: typeof folderAvailable) {
 // A sleeping network mount can pin a stat call even after a timeout. Isolate
 // probes from Node's filesystem pool and never wait for a stuck process to exit.
 const running = new Map<string, Promise<boolean>>()
-let active = 0
+const stuck = new Set<string>()
 
 export function folderAvailable(path: string): Promise<boolean> {
   const prior = running.get(path)
   if (prior) return prior
-  if (active >= 16) return Promise.resolve(false)
-  const check = new Promise<boolean>(resolve => {
-    const child = spawn(process.platform === 'darwin' ? '/bin/test' : '/usr/bin/test', ['-d', path], {
-      cwd: '/', shell: false, stdio: 'ignore',
-    })
-    active++
+  const mount = mountPoint(path) ?? path
+  if (stuck.has(mount) || running.size >= 16) return Promise.resolve(false)
+  let resolve!: (online: boolean) => void
+  const promise = new Promise<boolean>(done => { resolve = done })
+  running.set(path, promise)
+  function probe(program: string) {
+    let child: ChildProcess
+    try {
+      child = spawn(program, ['-d', path], { cwd: '/', shell: false, stdio: 'ignore' })
+    } catch {
+      running.delete(path)
+      resolve(false)
+      return
+    }
+    let timedOut = false
     const timer = setTimeout(() => {
+      // Keep the settled promise until close. Even SIGKILL may have to wait
+      // for an uninterruptible filesystem operation on this drive.
+      timedOut = true
+      stuck.add(mount)
       child.kill('SIGKILL')
       child.unref()
       resolve(false)
     }, 1_500)
-    child.on('error', () => resolve(false))
-    child.once('close', code => {
-      active--
+    function finish(code: number | null) {
       clearTimeout(timer)
+      if (timedOut) stuck.delete(mount)
+      running.delete(path)
       resolve(code === 0)
+    }
+    child.once('close', finish)
+    child.once('error', (error: NodeJS.ErrnoException) => {
+      if (timedOut) return
+      child.off('close', finish)
+      clearTimeout(timer)
+      if (error.code === 'ENOENT' && program !== 'test') probe('test')
+      else finish(null)
     })
-  }).finally(() => running.delete(path))
-  running.set(path, check)
-  return check
+  }
+  probe(process.platform === 'darwin' ? '/bin/test' : '/usr/bin/test')
+  return promise
 }
 
 export async function requireFolder(path: string) {

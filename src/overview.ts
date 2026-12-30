@@ -78,10 +78,11 @@ function interleave<T>(samples: Map<string, T>) {
 }
 
 // A failed read changes neither the value nor its timestamp.
-async function update<T>(samples: Map<string, Sample<T>>, read: (key: string) => Promise<T>, now: () => number) {
+async function update<T>(samples: Map<string, Sample<T>>, read: (key: string) => Promise<T>, now: () => number, signal: AbortSignal) {
   const queue = samples.entries()
   async function worker() {
     for (const [key, sample] of queue) {
+      if (signal.aborted) return
       sample.checkingSince = now()
       try {
         sample.value = await read(key)
@@ -156,6 +157,7 @@ export function createOverview(groups: Group[], sources: Sources = { readThreads
     }
   }
 
+  const local = new AbortController()
   let pending: Promise<void> | undefined
   let started: number | undefined
   function refreshLocal() {
@@ -167,8 +169,8 @@ export function createOverview(groups: Group[], sources: Sources = { readThreads
         return sources.readThreads(path)
       }
       pending = Promise.all([
-        update(interleave(threads), check ? localRead : sources.readThreads, now),
-        update(sessions, sources.readSession, now),
+        update(interleave(threads), check ? localRead : sources.readThreads, now, local.signal),
+        update(sessions, sources.readSession, now, local.signal),
       ]).then(() => { pending = undefined })
     }
     return pending
@@ -220,5 +222,10 @@ export function createOverview(groups: Group[], sources: Sources = { readThreads
     return sample.failed !== 'disconnected'
   }
 
-  return { get, refresh, refreshLocal, snapshot, locate, connected, stop: remotes.stop }
+  function stop({ keepRemotes = false } = {}) {
+    local.abort()
+    if (!keepRemotes) remotes.stop()
+  }
+
+  return { get, refresh, refreshLocal, snapshot, locate, connected, stop }
 }
