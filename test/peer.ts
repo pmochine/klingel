@@ -110,6 +110,7 @@ export async function peer(t: TestContext) {
     const { name, arguments: args } = message.params
     requests.push({ name, args })
     const reply = (value: object) => {
+      if (settings.mode === 'invalid data') return res.end('bad data')
       const result = args.cursor === 1 ? { content: [{ type: 'text', text: JSON.stringify(value) }] } : { structuredContent: value }
       const payload = { jsonrpc: '2.0', id: message.id, result }
       if (!args.cursor) return json(payload)
@@ -184,7 +185,7 @@ export async function peer(t: TestContext) {
     child.stderr.on('data', chunk => {
       stderr += chunk
       const link = /http:\/\/127\.0\.0\.1:\d+\/oauth\/mcp\/authorize\?\S+\n/.exec(stderr)?.[0]
-      if (link && !checking) checking = approve(link.trim())
+      if (link && !checking && settings.mode !== 'no response') checking = approve(link.trim())
     })
     const ready = new Promise<string>(resolve => {
       child.stdout.on('data', chunk => {

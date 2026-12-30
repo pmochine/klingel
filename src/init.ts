@@ -166,7 +166,7 @@ async function search(roots: string[], depth: number, machine?: SshMachine) {
     if (!folder || !label(root) || /\p{Bidi_Control}/u.test(root)) { missing(folder, 'Invalid folder'); continue }
     console.error(`Searching ${shortPath(root)} …`)
     try {
-      const scan = await scanFolder(root, depth, count => console.error(`  Checked ${count} folders …`))
+      const scan = await scanFolder(root, depth, count => console.error(count ? `  Checked ${count} folders …` : '  Waiting for the drive …'))
       if (scan) report(scan)
       else missing(folder, 'Missing or unreadable folder')
     } catch {

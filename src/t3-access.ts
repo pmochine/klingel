@@ -175,7 +175,7 @@ export async function authorize(port: number | undefined, purpose: 'import' | 'l
   }
   if (token.token_type !== 'Bearer' || token.scope !== scope || signal.aborted) {
     await revoke()
-    throw new Error('Only Read only access is accepted. Sign in again with that option.')
+    throw new Error('This sign-in did not grant just read access. Sign in again and select Read only.')
   }
   return {
     revoke,

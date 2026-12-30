@@ -53,7 +53,7 @@ async function start(flags: { demo?: boolean, port?: string, log?: string, 't3-p
   const log = logger(flags.log)
   process.on('uncaughtException', () => {
     log('crash')
-    process.exit(1)
+    void session.close().finally(() => process.exit(1))
   })
   const live = flags.demo ? (state => () => state)(demo()) : watched(configPath, log, session)
   // The demo ignores the user's configuration, including its port.
@@ -84,7 +84,8 @@ async function start(flags: { demo?: boolean, port?: string, log?: string, 't3-p
       }, error => console.error(error instanceof Error ? error.message : 'T3 Code sign-in failed.'))
     }
   }
-  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+    process.off(signal, cancel)
     process.once(signal, () => {
       live().overview.stop()
       void session.close()
@@ -171,12 +172,10 @@ async function main(argv: string[]) {
 }
 
 function cancel() {
-  if (serving) return
-  process.exitCode = 130
-  void session.close()
+  // A cancelled --yes scan must not finish by writing its preview.
+  void session.close().finally(() => process.exit(130))
 }
-process.once('SIGINT', cancel)
-process.once('SIGTERM', cancel)
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(signal, cancel)
 try {
   await main(process.argv.slice(2))
 } catch (error) {

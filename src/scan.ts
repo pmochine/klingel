@@ -95,17 +95,24 @@ export function scanFolder(root: string, depth: number, progress: (count: number
   return new Promise<Scan | null>((resolve, reject) => {
     const file = new URL(import.meta.url.endsWith('.ts') ? './scan-child.ts' : './scan-child.js', import.meta.url)
     const child = fork(file, [root, String(depth)], { execArgv: [], stdio: ['ignore', 'ignore', 'ignore', 'ipc'] })
+    let checked = 0
+    const heartbeat = setInterval(() => progress(checked), 5_000)
     const timer = setTimeout(() => {
+      clearInterval(heartbeat)
       if (child.connected) child.disconnect()
       child.kill('SIGKILL')
       child.unref()
       reject(new Error('Timed out'))
     }, 30_000)
     child.on('message', (message: number | Scan | null) => {
-      if (typeof message === 'number') progress(message)
+      if (typeof message === 'number') { checked = message; progress(message) }
       else resolve(message)
     })
-    child.once('error', () => { clearTimeout(timer); reject(new Error('Cannot start scan')) })
-    child.once('exit', () => { clearTimeout(timer); resolve(null) })
+    function stop() {
+      clearTimeout(timer)
+      clearInterval(heartbeat)
+    }
+    child.once('error', () => { stop(); reject(new Error('Cannot start scan')) })
+    child.once('exit', () => { stop(); resolve(null) })
   })
 }

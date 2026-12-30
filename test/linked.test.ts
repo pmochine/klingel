@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
 import { parseSettings, readSettings } from '../src/config.ts'
 import { cli, settled } from './helpers.ts'
 import { peer } from './peer.ts'
@@ -64,6 +65,42 @@ test('All projects on a linked computer in one command, with the right draft and
   assert.equal(settings.revoked, 1)
 })
 
+test('Restart asks for a fresh grant without holding up local folders, and cancellation leaves no grant', async t => {
+  const { run, settings, port, configure, folder, stub } = await peer(t)
+  const path = join(folder, 'Local')
+  mkdirSync(path)
+  stub('t3', 'if (process.argv[2] !== "thread") process.exit(1); console.log("[]")')
+  configure({
+    t3Port: port, machines: [{ name: 'Shop computer', via: 't3', environment: 'store:1' }],
+    groups: [{ name: 'Shop', projects: [
+      { name: 'Offers', path: '/examples/Shop/Posters', machine: 'Shop computer', t3: 'art:1' },
+      { name: 'Delivery', path },
+    ] }],
+  })
+  settings.mode = 'no response'
+  const first = await run(['--port', '0'], true)
+  const initial = (await settled(first.url)).data.groups[0].projects
+  assert.equal(initial[0].t3.problem, 'approval')
+  assert.equal(initial[0].draft, null)
+  assert.equal(initial[1].state, 'quiet')
+  assert.equal((await first.stop()).code, 0)
+  assert.equal(settings.exchanges, 0)
+  settings.mode = 'online'
+  for (let i = 1; i <= 2; i++) {
+    const next = await run(['--port', '0'], true)
+    let row
+    for (let attempt = 0; attempt < 30; attempt++) {
+      row = (await settled(next.url)).data.groups[0].projects[0]
+      if (row.state) break
+      await delay(50)
+    }
+    assert.equal(row.state, 'needs_input')
+    assert.equal((await next.stop()).code, 0)
+    assert.equal(settings.exchanges, i)
+    assert.equal(settings.revoked, i)
+  }
+})
+
 test('Declined, overbroad or broken sign-ins never import data or save credentials', async t => {
   const { run, settings, file, requests } = await peer(t)
   for (const mode of ['redirect', 'other issuer', 'deny', 'too broad']) {
@@ -81,15 +118,15 @@ test('Declined, overbroad or broken sign-ins never import data or save credentia
 
 test('Reject unsafe paths, oversized responses, expired links and repeated cursors, and revoke each grant', async t => {
   const { run, settings, projects, file } = await peer(t)
-  for (const mode of ['oversize', 'repeat', 'expired', 'unsafe path']) {
+  for (const mode of ['oversize', 'repeat', 'expired', 'invalid data', 'unsafe path']) {
     settings.mode = mode
     if (mode === 'unsafe path') projects[0]!.workspaceRoot = '/example/../wrong'
     const result = await run(['init', mode === 'expired' ? '--linked' : '--t3', '--yes'])
     assert.equal(result.code, 1, mode + ' ' + result.stderr)
     assert.equal(existsSync(file), false)
   }
-  assert.equal(settings.closed, 4)
-  assert.equal(settings.revoked, 4)
+  assert.equal(settings.closed, 5)
+  assert.equal(settings.revoked, 5)
 })
 
 test('A public Connect URL is never followed. An explicit local port works and a revocation error is visible', async t => {

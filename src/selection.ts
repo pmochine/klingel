@@ -4,8 +4,13 @@ export type Ask = (question: string) => Promise<string>
 
 export const ask: Ask = async question => {
   const terminal = createInterface({ input: process.stdin, output: process.stdout })
+  const cancel = new AbortController()
+  terminal.once('SIGINT', () => cancel.abort())
+  terminal.once('close', () => cancel.abort())
   try {
-    return (await terminal.question(question + ' ')).trim()
+    return (await terminal.question(question + ' ', { signal: cancel.signal })).trim()
+  } catch {
+    throw new Error('Cancelled. Nothing changed.')
   } finally {
     terminal.close()
   }
