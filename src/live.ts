@@ -4,6 +4,7 @@ import { readSession } from './herdr.ts'
 import { saveSettings } from './init.ts'
 import type { Log } from './log.ts'
 import { createOverview, type Overview } from './overview.ts'
+import { createRemotes } from './remotes.ts'
 import { readThreads } from './threads.ts'
 
 export interface Live {
@@ -30,6 +31,7 @@ export function fixed(settings: Settings, overview = createOverview(catalog(sett
 
 /** Reloads the configuration when the file changes, so `init` needs no restart. */
 export function watched(file: string, log: Log): () => Live {
+  const remotes = createRemotes()
   const stamp = () => {
     const stats = statSync(file, { throwIfNoEntry: false })
     return stats ? `${stats.mtimeMs}:${stats.size}:${stats.ino}` : ''
@@ -37,7 +39,8 @@ export function watched(file: string, log: Log): () => Live {
   function load(): Live {
     const { settings, raw } = readSettings(file)
     return {
-      ...fixed(settings)(),
+      settings, configError: false,
+      overview: createOverview(catalog(settings), { readThreads, readSession }, Date.now, remotes),
       editor: { memory: false, save: draft => saveSettings(file, raw, draft) },
     }
   }

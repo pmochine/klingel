@@ -54,8 +54,8 @@ export function start(t: TestContext, env: Record<string, string>, args: string[
 }
 
 /** The API answer once no read is running any more. */
-export async function settled(origin: string) {
-  for (let i = 0; i < 100; i++) {
+export async function settled(origin: string, attempts = 100) {
+  for (let i = 0; i < attempts; i++) {
     const response = await fetch(origin + '/api/projects')
     const text = await response.text()
     if (!JSON.parse(text).refreshing) return { text, data: JSON.parse(text) }

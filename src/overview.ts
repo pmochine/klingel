@@ -4,6 +4,7 @@ import type { Group, Project } from './config.ts'
 import { matches, readSession, type Workspace } from './herdr.ts'
 import type { Target } from './open.ts'
 import { projectKey } from './paths.ts'
+import { createRemotes } from './remotes.ts'
 import { SourceError, type Problem } from './run.ts'
 import { priority, type State } from './state.ts'
 import { readThreads, type Thread, type ThreadList } from './threads.ts'
@@ -32,10 +33,11 @@ export interface ProjectView {
 export interface Overview {
   version: 1
   refreshing: boolean
+  localRefreshing?: boolean
   groups: { name: string, projects: ProjectView[] }[]
 }
 
-interface Sample<T> {
+export interface Sample<T> {
   value?: T
   asOf?: number
   failed?: Problem
@@ -76,7 +78,8 @@ async function update<T>(samples: Map<string, Sample<T>>, read: (key: string) =>
 
 export const projectId = (path: string, machine?: string) => hash('sha256', projectKey(path, machine)).slice(0, 20)
 
-export function createOverview(groups: Group[], sources = { readThreads, readSession }, now = Date.now) {
+export function createOverview(groups: Group[], sources = { readThreads, readSession }, now = Date.now, remotes = createRemotes(undefined, now)) {
+  const machines = remotes.configure(groups)
   const threads = new Map<string, Sample<ThreadList>>()
   const sessions = new Map<string, Sample<Workspace[]>>()
   for (const project of groups.flatMap(group => group.projects)) {
@@ -84,17 +87,25 @@ export function createOverview(groups: Group[], sources = { readThreads, readSes
     if (project.session) sessions.set(project.session, {})
   }
 
-  // All projects live in the same T3 environment, so any chat can name it.
-  function draftLink(id: string | undefined) {
-    const environment = [...threads.values()].map(sample => sample.value?.environment).find(Boolean)
-    return id && environment ? `t3code://new/draft?environmentId=${environment}&projectId=${encodeURIComponent(id)}` : null
+  // Only projects on the same machine can supply a missing environment.
+  function draftLink(project: Project, sample: Sample<ThreadList>, samples: Map<string, Sample<ThreadList>>) {
+    const id = sample.value?.project ?? project.t3
+    if (!id) return null
+    let environment = project.machine?.environment ? encodeURIComponent(project.machine.environment) : sample.value?.environment
+    if (!environment) {
+      const known = new Set([...samples.values()].flatMap(item => item.value?.environment ? [item.value.environment] : []))
+      if (known.size === 1) environment = known.values().next().value
+    }
+    return environment ? `t3code://new/draft?environmentId=${environment}&projectId=${encodeURIComponent(id)}` : null
   }
 
   function projectView(project: Project, time: number): ProjectView {
-    const sample = threads.get(project.path) ?? {}
+    const machine = project.machine && machines.get(project.machine.name)
+    const samples = machine ? machine.samples : threads
+    const sample = samples.get(project.path)!
     const session = project.session ? sessions.get(project.session) : undefined
     const workspaces = session?.value?.filter(ws => matches(project, ws))
-    const updating = !!pending && time - started! < 10_000
+    const updating = machine ? sample.checkingSince !== undefined : !!pending && time - started! < 10_000
     const states: State[] = [sample.value?.state ?? null]
     if (session) states.push(...(workspaces ? workspaces.map(ws => ws.state) : [null]))
     return {
@@ -106,7 +117,7 @@ export function createOverview(groups: Group[], sources = { readThreads, readSes
       threads: sample.value?.threads ?? [],
       inHerdr: workspaces ? workspaces.length > 0 : null,
       opens: project.opens,
-      draft: project.machine ? null : draftLink(sample.value?.project ?? project.t3),
+      draft: draftLink(project, sample, samples),
       t3: sourceStatus(sample, time, updating),
       herdr: session ? sourceStatus(session, time, updating) : null,
     }
@@ -114,7 +125,7 @@ export function createOverview(groups: Group[], sources = { readThreads, readSes
 
   let pending: Promise<void> | undefined
   let started: number | undefined
-  function refresh() {
+  function refreshLocal() {
     if (!pending && (started === undefined || now() - started >= 14_000)) {
       started = now()
       pending = Promise.all([
@@ -125,11 +136,16 @@ export function createOverview(groups: Group[], sources = { readThreads, readSes
     return pending
   }
 
+  async function refresh() {
+    await Promise.all([refreshLocal(), remotes.refresh()])
+  }
+
   function snapshot(): Overview {
     const time = now()
     return {
       version: 1,
-      refreshing: !!pending,
+      refreshing: !!pending || remotes.refreshing,
+      ...(machines.size && pending ? { localRefreshing: true } : {}),
       groups: groups.map(group => ({
         name: group.name,
         projects: group.projects.map(project => projectView(project, time)),
@@ -139,13 +155,14 @@ export function createOverview(groups: Group[], sources = { readThreads, readSes
 
   async function get() {
     const cold = started === undefined
-    const running = refresh()
+    const running = refreshLocal()
+    remotes.refresh()
     // Wait briefly for data on the first request, answer at once afterwards.
     if (cold && running) await Promise.race([running, delay(500, undefined, { ref: false })])
     return snapshot()
   }
 
-  /** Only visible projects can be opened. */
+  /** Only a visible local folder may reach an app command on this computer. */
   function locate(id: string): Target | null {
     const project = groups.flatMap(group => group.projects).find(item => !item.machine && projectId(item.path) === id)
     if (!project) return null
@@ -153,5 +170,5 @@ export function createOverview(groups: Group[], sources = { readThreads, readSes
     const workspace = session && sessions.get(session)?.value?.find(ws => matches(project, ws))?.id
     return { path, ...(session && { session }), ...(workspace && { workspace }) }
   }
-  return { get, refresh, snapshot, locate }
+  return { get, refresh, refreshLocal, snapshot, locate, stop: remotes.stop }
 }

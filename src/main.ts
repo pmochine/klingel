@@ -52,13 +52,18 @@ async function start(flags: { demo?: boolean, port?: string, log?: string }) {
   log('start')
   if (!flags.demo) {
     if (!live().settings.groups.length) console.log(`No projects yet (${shortPath(configPath)}). Run: ${initCommand}`)
-    if (!findProgram('t3', process.env.PATH ?? '')) console.log('The t3 command is not on your PATH. Projects are listed without chat status.')
+    const { groups, machines } = live().settings
+    if ((!machines?.length || groups.some(group => group.projects.some(project => !project.machine))) && !findProgram('t3', process.env.PATH ?? '')) {
+      console.log('The t3 command is not on your PATH. Local projects are listed without chat status.')
+    }
+    if (machines?.length && !findProgram('ssh', process.env.PATH ?? '')) console.log('The ssh command is not on your PATH.')
   }
   // The address comes last, so it is the line one sees.
   const address = server.address()
   if (address && typeof address !== 'string') console.log(`${productName}${flags.demo ? ' demo' : ''}: http://127.0.0.1:${address.port}`)
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.once(signal, () => {
+      live().overview.stop()
       server.close(() => log('stopped'))
       server.closeAllConnections()
     })
@@ -77,7 +82,7 @@ async function service(action: string | undefined) {
     return
   }
   const { settings } = readSettings()
-  const programs = ['t3', ...(settings.herdr ? ['herdr'] : []), ...(settings.cmux ? ['cmux'] : [])]
+  const programs = ['t3', ...(settings.machines?.length ? ['ssh'] : []), ...(settings.herdr ? ['herdr'] : []), ...(settings.cmux ? ['cmux'] : [])]
   await install(target, programs)
   console.log(`Service installed: http://127.0.0.1:${settings.port ?? defaultPort}`)
 }

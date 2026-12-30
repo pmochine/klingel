@@ -1,0 +1,162 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { catalog, type Settings } from '../src/config.ts'
+import { createOverview, type ProjectView } from '../src/overview.ts'
+import { createRemotes } from '../src/remotes.ts'
+import { parseThreads } from '../src/threads.ts'
+import { settled, start } from './helpers.ts'
+import { fakeMachines } from './ssh-fake.ts'
+
+const path = '/sample/shop'
+const thread = (env: string) => ({
+  threadId: 'color', title: 'Choose a color', status: 'idle', settled: false, snoozed: false,
+  waitingForInput: true, link: 'https://app.t3.codes/threads/' + env + '/color', projectId: 'catalog',
+})
+
+function fleet(count: number): Settings {
+  const machines = Array.from({ length: count }, (_, n) => ({ name: 'Desk ' + n, host: 'desk-' + n }))
+  const pair = (machine?: string) => [{ name: 'Shop', path, machine }, { name: 'Book', path: path + '-book', t3: 'book', machine }]
+  return { machines, groups: [{ name: 'Projects', projects: [...pair(), ...machines.flatMap(machine => pair(machine.name))] }] }
+}
+
+const local = {
+  readThreads: async (folder: string) => parseThreads(folder === path ? [thread('here')] : []),
+  readSession: async () => [],
+}
+
+test('Twenty machines have four slots, independent local reads and one batch per machine', async () => {
+  const groups = catalog(fleet(20))
+  const calls: string[] = []
+  let active = 0
+  let peak = 0
+  let release = () => {}
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const remotes = createRemotes(async (host, paths) => {
+    calls.push(host)
+    peak = Math.max(peak, ++active)
+    await gate
+    active--
+    assert.deepEqual(paths, [path, path + '-book'])
+    if (host === 'desk-0') throw new Error('offline')
+    return new Map(paths.map(folder => [folder, parseThreads(folder === path ? [thread(host)] : [])]))
+  })
+  const overview = createOverview(groups, local, Date.now, remotes)
+  const [first] = await Promise.all([overview.get(), overview.get(), overview.get()])
+  assert.equal(first.refreshing, true)
+  assert.equal(first.groups[0]!.projects[0]!.state, 'needs_input')
+  assert.equal(first.groups[0]!.projects[2]!.t3.status, 'pending')
+  assert.equal(calls.length, 4)
+  release()
+  await overview.refresh()
+  assert.equal(peak, 4)
+  assert.equal(calls.length, 20)
+  assert.equal(new Set(calls).size, 20)
+  const rows = overview.snapshot().groups[0]!.projects
+  assert.equal(rows[1]!.draft, 't3code://new/draft?environmentId=here&projectId=book')
+  assert.equal(rows[2]!.t3.status, 'unavailable')
+  assert.equal(rows[3]!.draft, null)
+  for (let i = 1; i < 20; i++) {
+    assert.equal(rows[2 * i + 3]!.draft, 't3code://new/draft?environmentId=desk-' + i + '&projectId=book')
+  }
+})
+
+test('Outages keep the last good data across edits, retry less often, then recover independently', async () => {
+  const settings = fleet(2)
+  let now = 0
+  let fail = false
+  let count = 0
+  const remotes = createRemotes(async (host, paths) => {
+    if (host === 'desk-0') {
+      count++
+      if (fail) throw new Error('private details')
+    }
+    return new Map(paths.map(folder => [folder, parseThreads([{ ...thread(host), waitingForInput: count === 1 }])]))
+  }, () => now)
+  const load = () => createOverview(catalog(settings), local, () => now, remotes)
+  let overview = load()
+  const row = () => overview.snapshot().groups[0]!.projects[2]!
+  await overview.refresh()
+  const initial = row()
+  assert.equal(initial.state, 'needs_input')
+  fail = true
+  now += 15_000
+  await overview.refresh()
+  assert.equal(row().t3.status, 'stale')
+  assert.equal(row().t3.asOf, initial.t3.asOf)
+  assert.deepEqual(row().threads, initial.threads)
+  assert.equal(overview.snapshot().groups[0]!.projects[4]!.t3.status, 'ok')
+  settings.groups[0]!.projects[2]!.name = 'Store'
+  overview = load()
+  now += 15_000
+  await overview.refresh()
+  assert.equal(row().name, 'Store')
+  assert.equal(row().state, 'needs_input')
+  assert.equal(count, 2)
+  now += 15_000
+  await overview.refresh()
+  assert.equal(count, 3)
+  now += 45_000
+  await overview.refresh()
+  assert.equal(count, 3)
+  now += 15_000
+  fail = false
+  await overview.refresh()
+  assert.equal(count, 4)
+  assert.equal(row().state, 'quiet')
+  assert.equal(row().t3.status, 'ok')
+  settings.machines![0]!.host = 'desk-change'
+  overview = load()
+  assert.equal(row().t3.status, 'pending')
+  assert.equal(row().draft, null)
+})
+
+test('An explicit environment can supply a draft without borrowing another machine’s links', async () => {
+  const settings = fleet(2)
+  settings.machines![0]!.environment = 'desk:one'
+  const remotes = createRemotes(async (_host, paths) => new Map(paths.map(folder => [folder, parseThreads([])])))
+  const overview = createOverview(catalog(settings), local, Date.now, remotes)
+  await overview.refresh()
+  const rows = overview.snapshot().groups[0]!.projects
+  assert.equal(rows[2]!.draft, null)
+  assert.equal(rows[3]!.draft, 't3code://new/draft?environmentId=desk%3Aone&projectId=book')
+  assert.equal(rows[5]!.draft, null)
+})
+
+test('A real server with twenty fake SSH destinations never waits on the slowest for local data', async t => {
+  const { stub, configure, env, calls } = fakeMachines(t)
+  const settings = fleet(20)
+  for (const [i, host] of ['slow', 'offline', 'broken'].entries()) settings.machines![i]!.host = host
+  configure(settings)
+  stub('t3', `
+    if (process.argv[2] !== 'thread') process.exit(1)
+    const thread = ${JSON.stringify(thread('here'))}
+    thread.link = thread.link.replace('here', process.env.REMOTE || 'here')
+    console.log(JSON.stringify(process.argv[5].endsWith('book') ? [] : [thread]))
+  `)
+  const { origin, output } = await start(t, env)
+  const before = Date.now()
+  const first = await (await fetch(origin + '/api/projects')).json()
+  assert.ok(Date.now() - before < 3000)
+  assert.equal(first.refreshing, true)
+  let localRow = first.groups[0].projects[0]
+  while (!localRow.state && Date.now() - before < 3000) {
+    await new Promise(resolve => setTimeout(resolve, 50))
+    localRow = (await (await fetch(origin + '/api/projects')).json()).groups[0].projects[0]
+  }
+  assert.equal(localRow.state, 'needs_input')
+  assert.equal(first.groups[0].projects[2].t3.status, 'pending')
+  const id = first.groups[0].projects[2].id
+  const attempt = await fetch(origin + '/api/open', {
+    method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id, target: 't3' }),
+  })
+  assert.equal(attempt.status, 400)
+  const { data, text } = await settled(origin, 180)
+  assert.ok(Date.now() - before < 19_000)
+  const rows = data.groups[0].projects
+  assert.equal(calls().length, 20)
+  assert.equal(new Set(calls().map(args => args.at(-2))).size, 20)
+  assert.equal(rows.filter((item: ProjectView) => item.t3.status === 'unavailable').length, 6)
+  assert.equal(rows[41].draft, 't3code://new/draft?environmentId=desk-19&projectId=book')
+  assert.doesNotMatch(text + output(), /private error|private output|\/sample\/shop|"host":/)
+})
