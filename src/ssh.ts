@@ -32,14 +32,14 @@ export class ScanTimeout extends Error {}
 
 async function execute(host: string, script: string, scan: boolean, signal?: AbortSignal) {
   if (!sshHost(host) || Buffer.byteLength(script) > 1024 * 1024) fail()
-  return new Promise<{ reply: Buffer, diagnostics: string, clipped: boolean }>((resolve, reject) => {
+  return new Promise<{ reply: Buffer, diagnostics: string, clipped: 'time' | 'size' | false }>((resolve, reject) => {
     const child = execFile('ssh', [...options, '--', host, 'sh -s'], {
       shell: false, signal, timeout: scan ? 60_000 : batchTimeout, killSignal: 'SIGKILL',
       maxBuffer: 8 * 1024 * 1024, encoding: 'buffer',
       env: { ...process.env, SSH_ASKPASS_REQUIRE: 'never' },
     }, (error, stdout, stderr) => {
       const timedOut = Boolean(error?.killed && error.signal === 'SIGKILL' && error.code == null && !signal?.aborted)
-      const clipped = timedOut || error?.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'
+      const clipped = timedOut ? 'time' : error?.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' && 'size'
       if (timedOut && scan) reject(new ScanTimeout())
       else if (error && (scan || !clipped)) reject(new SourceError('unreachable'))
       else resolve({ reply: stdout, diagnostics: stderr.toString('utf8'), clipped })
@@ -79,12 +79,12 @@ printf 'end\\000'
   function interrupted() {
     if (!clipped) return false
     const end = reply.indexOf(0, offset)
-    return end === -1 || reply.indexOf(0, end + 1) === -1
+    return (end === -1 || reply.indexOf(0, end + 1) === -1) && clipped
   }
   return { home, field, bytes, finish, interrupted, diagnostics }
 }
 
-export type Batch = Map<string, ThreadList | Problem>
+export type Batch = Map<string, ThreadList | Problem> & { timedOut?: string[] }
 
 /** One SSH process per machine. Each T3 call gets only its own project and no script input. */
 export async function readMachine(host: string, paths: string[], signal?: AbortSignal): Promise<Batch> {
@@ -111,10 +111,13 @@ ${paths.map((path, index) => 'threads ' + remotePath(path) + ' ' + index).join('
   const result: Batch = new Map()
   for (const [index, path] of paths.entries()) {
     // Only a local time or output limit can cut the batch short.
-    if (interrupted()) {
-      // A late start says nothing about the project. Give it the first
-      // turn next time. Rotate a single read that consumed the whole budget.
+    const started = errors[2 * index + 1] === String(index)
+    const limit = interrupted()
+    if (limit) {
+      // Only a first read could have used the whole budget. A late start
+      // preserves the last result, even if the command timed out.
       if (!index) result.set(path, 'unreachable')
+      else if (limit === 'time' && started) result.timedOut = [path]
       return result
     }
     const data = bytes()
@@ -129,7 +132,7 @@ ${paths.map((path, index) => 'threads ' + remotePath(path) + ' ' + index).join('
     try {
       if (data.length > projectLimit) fail()
       if (status === '0') result.set(path, parseThreads(JSON.parse(decoder.decode(data))))
-      else if (status === '1' && errors[2 * index + 1] === String(index) && unknownProject(errors[2 * index + 2] ?? '')) result.set(path, parseThreads([]))
+      else if (status === '1' && started && unknownProject(errors[2 * index + 2] ?? '')) result.set(path, parseThreads([]))
       else result.set(path, status === '127' ? 'missing' : 'unreachable')
     } catch {
       result.set(path, 'unreachable')

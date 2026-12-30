@@ -93,7 +93,8 @@ test('A stalled SSH project gets retried after healthy projects on every subsequ
   const remotes = createRemotes(async (_, paths) => {
     const index = stuck ? paths.indexOf(path) : paths.length
     if (!index) return new Map([[path, 'unreachable' as const]])
-    return new Map(paths.slice(0, index).map(folder => [folder, parseThreads([])]))
+    const result = new Map(paths.slice(0, index).map(folder => [folder, parseThreads([])]))
+    return stuck ? Object.assign(result, { timedOut: [path] }) : result
   }, () => now)
   const { samples } = remotes.configure(catalog(fleet(1))).get('Desk 0')!
   await remotes.refresh()
@@ -236,6 +237,18 @@ test('An SSH output limit preserves complete replies and rotates the unfinished 
   await overview.refresh()
   assert.ok(rows().every(item => item.t3.status === 'ok'))
   assert.equal(calls().length, 2)
+
+  // A past error must not strand a recovered project beyond the byte limit.
+  stub('t3', "console.log('broken')")
+  now += 15_000
+  await overview.refresh()
+  assert.ok(rows().every(row => row.t3.problem === 'unreachable'))
+  stub('t3', "console.log(' '.repeat(1500000) + '[]')")
+  for (const wait of [30_000, 15_000]) {
+    now += wait
+    await overview.refresh()
+  }
+  assert.ok(rows().every(row => row.t3.status === 'ok'))
 })
 
 test('A real server with twenty fake SSH destinations never waits on the slowest for local data', async t => {

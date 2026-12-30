@@ -238,6 +238,12 @@ async function connectT3(port: number | undefined, purpose: 'import' | 'linked',
     const reading = Promise.all([worker(), worker()])
     await Promise.race([reading, aborted(abort, reading)])
     if (approval) for (const path of projects.keys()) result.set(path, 'approval')
+    else if (abort.aborted) {
+      // Only the two reads in flight can have used the whole batch.
+      const waiting = [...projects.keys()].filter(path => !result.has(path)).slice(0, 2)
+      if (result.size) result.timedOut = waiting
+      else for (const path of waiting) result.set(path, 'unreachable')
+    }
     return result
   }
 
