@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { createServer, request } from 'node:http'
 import { record } from './config.ts'
 import { commandName, productName } from './meta.ts'
-import { readJson } from './run.ts'
+import { readJson, SourceError } from './run.ts'
 
 const scope = 'orchestration:read'
 const manual = 'If approval went through, revoke it in T3 Code under Settings > Sharing & access.'
@@ -13,7 +13,12 @@ async function localPort(port?: number) {
     if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid T3 Code port.')
     return port
   }
-  const value = await readJson('t3', ['mcp', 'url', '--json']).catch(() => { throw problem() })
+  const value = await readJson('t3', ['mcp', 'url', '--json']).catch(error => {
+    if (error instanceof SourceError && error.problem === 'missing') {
+      throw new Error('The t3 command is not on your PATH. Install it or pass --t3-port with the local T3 Code HTTP port.')
+    }
+    throw problem()
+  })
   const match = record(value) && typeof value.url === 'string'
     && /^http:\/\/(?:127\.0\.0\.1|localhost):([1-9]\d{0,4})\/mcp$/.exec(value.url)
   if (!match || Number(match[1]) > 65535) {
@@ -43,7 +48,7 @@ function send(port: number, path: string, options: Options = {}, limit = 64 * 10
       response.on('error', () => reject(problem()))
       if (!response.statusCode || response.statusCode < 200 || response.statusCode >= 300) {
         response.destroy()
-        return reject(problem())
+        return reject(Object.assign(problem(), { status: response.statusCode }))
       }
       response.on('data', (chunk: Buffer) => {
         size += chunk.length

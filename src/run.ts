@@ -19,6 +19,7 @@ export class SourceError extends Error {
   readonly problem: Problem
   constructor(problem: Problem) {
     super(problem === 'disconnected' ? 'Not connected. Reconnect the drive or computer.' :
+      problem === 'approval' ? 'Sign in to T3 Code again in a terminal.' :
       problem === 'missing' ? 'Command not found' : 'Source not reachable')
     this.problem = problem
   }

@@ -2,7 +2,8 @@ import { execFile } from 'node:child_process'
 import { accessSync, constants, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { delimiter, dirname, isAbsolute, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { commandName, packageName, serviceLabel as label } from './meta.ts'
+import type { Settings } from './config.ts'
+import { approvalGuide, commandName, packageName, serviceLabel as label } from './meta.ts'
 
 export interface Service {
   home: string
@@ -78,11 +79,18 @@ function macOnly(service: Service) {
   if (service.platform !== 'darwin') throw new Error(`"${commandName} service" uses a macOS LaunchAgent. On Linux, start "${commandName}" with your own service manager.`)
 }
 
-export async function install(service: Service, programs: string[] = ['t3']) {
+export async function install(service: Service, settings: Settings = { groups: [] }) {
   macOnly(service)
   if (/[/\\]_npx[/\\]/.test(service.script)) {
     throw new Error(`The npx cache is temporary. Run "npm install -g ${packageName}" first, then "${commandName} service install".`)
   }
+  const programs = ['t3']
+  if (settings.machines?.some(machine => machine.via === 't3')) {
+    console.error('The login service cannot sign in to T3 Code. For linked computers, use SSH or run in the foreground. ' + approvalGuide)
+  }
+  if (settings.machines?.some(machine => machine.via !== 't3')) programs.push('ssh')
+  if (settings.herdr) programs.push('herdr')
+  if (settings.cmux) programs.push('cmux')
   const target = file(service.home)
   mkdirSync(dirname(target), { recursive: true })
   mkdirSync(join(service.home, 'Library/Logs'), { recursive: true })

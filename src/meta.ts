@@ -13,6 +13,7 @@ export const version = manifest.version
 export const configPath = join(homedir(), '.config', packageName, 'config.json')
 export const serviceLabel = 'local.' + packageName
 export const defaultPort = 43110
+export const approvalGuide = `Run "${commandName} --port 0" in a terminal and approve read-only access in T3 Code. Open the address printed there.`
 export const initCommand = `npx ${packageName} init ~/code`
 
 /** Fills the names into the static page files. */

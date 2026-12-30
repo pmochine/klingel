@@ -3,7 +3,7 @@ import { draftLink, threadLink } from '../public/links.js'
 import { catalog, clean, fold, machineFor, readSettings, record, type Settings } from './config.ts'
 import { requireFolder } from './disk.ts'
 import { readSession } from './herdr.ts'
-import { commandName, defaultPort, initCommand } from './meta.ts'
+import { approvalGuide, defaultPort, initCommand } from './meta.ts'
 import { headless, openLink, openProject, type Open, type Place } from './open.ts'
 import { createOverview, projectId, type Overview, type ProjectView } from './overview.ts'
 import { createRemotes, remoteWait } from './remotes.ts'
@@ -34,11 +34,12 @@ export function describe(rows: Row[]) {
     const pending = row.machine && row.t3.status === 'pending' ? ' · checking' : ''
     const old = row.t3.status === 'stale' ? ' · stale' : ''
     const offline = row.t3.problem === 'missing' ? (row.machine ? ' · t3 not found in the SSH session PATH' : ' · t3 not found on PATH')
-      : row.t3.problem === 'approval' ? ` · start ${commandName} to sign in to T3 Code`
+      : row.t3.problem === 'approval' ? ' · sign-in needed'
       : row.t3.problem === 'disconnected' ? ' · not connected' : row.machine && row.t3.status === 'unavailable' ? ' · offline' : ''
     lines.push(clean(`  ${row.name}${machine} · ${row.state ? words[row.state] : 'unknown'}${old}${offline}${pending} · ${row.machine ? row.path : shortPath(row.path)}`))
     for (const thread of row.threads) lines.push(clean(`    chat "${thread.title}" · ${thread.id}`))
   }
+  if (rows.some(row => row.t3.problem === 'approval')) lines.push('', approvalGuide)
   return lines.join('\n')
 }
 
@@ -99,7 +100,14 @@ async function list(settings: Settings, selected?: string, session?: T3Session) 
   const wait = local ? undefined : remoteWait(new Set(entries.map(item => item.machine)).size)
   let data = await fromServer(settings.port ?? defaultPort, ready, wait)
   if (!data) {
-    if (entries.length && entries.every(item => item.machine?.via === 't3')) await session?.login(settings.t3Port, 'linked')
+    if (session && entries.some(item => item.machine?.via === 't3')) {
+      try {
+        await session.login(settings.t3Port, 'linked')
+      } catch (error) {
+        if (entries.every(item => item.machine?.via === 't3')) throw error
+        console.error(error instanceof Error ? error.message : approvalGuide)
+      }
+    }
     const overview = createOverview(groups, undefined, Date.now, createRemotes(undefined, Date.now, session))
     const reading = overview.refresh()
     if (mixed) {
@@ -130,7 +138,7 @@ async function openByLink(settings: Settings, id: string, machine: string | unde
     overview.stop()
   }
   if (!row) throw new Error('Project no longer listed.')
-  if (row.t3.problem === 'approval') throw new Error(`Start ${commandName} in a terminal and sign in to T3 Code.`)
+  if (row.t3.problem === 'approval') throw new Error(approvalGuide)
   if (row.t3.problem === 'disconnected') throw new Error('Not connected. Reconnect the drive or computer.')
   const threads = row.threads.toSorted((a, b) => Number(b.state === 'needs_input') - Number(a.state === 'needs_input'))
   const link = threads.length ? threads.map(thread => threadLink(thread.link, thread.id, true)).find(Boolean) : draftLink(row.draft)
@@ -153,7 +161,7 @@ export async function command(name: 'list' | 'path' | 'open', text: string, opti
   const none = () => new Error(`No project matches "${text}".`)
 
   if (name === 'list') {
-    const all = await list(settings, options.machine, options.session)
+    const all = await list(settings, options.machine, options.json ? undefined : options.session)
     const rows = text ? find(all, text) : all
     if (!rows.length) throw none()
     return options.json ? JSON.stringify(rows, null, 2) : describe(rows)

@@ -212,9 +212,10 @@ async function chooseLink(t3: T3, settings: Settings, selected: string | undefin
   if (link.status !== 'reachable') throw new Error(`${link.label} is ${link.status}. ${guide}`)
   const existing = settings.machines?.find(item => item.via === 't3' && item.environment === link.environment)
   if (existing?.via === 't3') return existing
-  let name = link.label.trim().slice(0, 110)
+  const base = link.label.slice(0, 110).replace(/\p{Cs}$/u, '').trimEnd() || 'Linked'
+  let name = base
   for (let i = 2; fold(name) === 'local' || settings.machines?.some(item => fold(item.name) === fold(name)); i++) {
-    name = link.label.trim().slice(0, 110) + ' ' + i
+    name = base + ' ' + i
   }
   const created: LinkedMachine = { name, environment: link.environment, via: 't3' }
   settings.machines ??= []
@@ -237,6 +238,7 @@ export async function init(folders: string[], options: InitOptions, file = confi
   if (options.t3 && (linked || configured)) throw new Error('--t3 imports local projects. Use --linked for another computer.')
   const port = options['t3-port'] === undefined ? settings.t3Port : Number(options['t3-port'])
   if (port !== undefined && !(Number.isInteger(port) && port > 0 && port <= 65535)) throw new Error('Invalid T3 Code port.')
+  const portChanged = linked && port !== undefined && port !== settings.t3Port
   const interactive = !yes && !folders.length && !configured && !linked && !options.t3
   let useT3 = options.t3
   if (interactive && prompt) {
@@ -288,30 +290,31 @@ export async function init(folders: string[], options: InitOptions, file = confi
     const id = ids.get(aliases.get(path) ?? path)
     if (id) entry.t3 = id
   }
-  if (!additions.length) {
+  if (!additions.length && (!portChanged || !found.length)) {
     console.log(found.length ? 'Nothing new. All projects are already listed.' : useT3 || linked ? 'No projects found.' : 'No git repositories found.')
     return found.length > 0
   }
   let items = options.recent ? recent(additions, activity, Number(options.recent)) : additions
   if (prompt && !yes && items.length > 12) items = await choose(items, activity, prompt)
-  if (!items.length) {
+  if (!items.length && additions.length) {
     console.log('No projects selected. Nothing changed.')
     return false
   }
-  console.log('Suggested group and project names' + (machine ? ' on ' + machine.name : ''))
+  if (portChanged) console.log(`Use local T3 Code HTTP port ${port} for linked computers.`)
+  if (items.length) console.log('Suggested group and project names' + (machine ? ' on ' + machine.name : ''))
   let group = ''
   for (const item of items.toSorted((a, b) => a.group.localeCompare(b.group, 'en'))) {
     if (item.group !== group) console.log('\n' + (group = item.group))
     console.log(`  + ${item.name}  (${shortPath(item.path, remote?.home)})`)
   }
   console.log(`\n${items.length} new ${items.length === 1 ? 'project' : 'projects'} for ${shortPath(file)}`)
-  console.log(`Change names later in Settings > Projects and groups or with ${commandName} rename.`)
+  if (items.length) console.log(`Change names later in Settings > Projects and groups or with ${commandName} rename.`)
   if (!yes) {
     if (!prompt) {
       console.log('Preview only. Run again with --yes to write.')
       return false
     }
-    const question = raw === null ? 'Write this configuration?' : 'Add these to your configuration?'
+    const question = raw === null ? 'Write this configuration?' : items.length ? 'Add these to your configuration?' : 'Save the new port?'
     if (!/^y(es)?$/i.test(await prompt(question + ' [y/N]'))) {
       console.log('Nothing changed.')
       return false
@@ -326,6 +329,8 @@ export async function init(folders: string[], options: InitOptions, file = confi
     })
   }
   saveSettings(file, raw, draft)
-  console.log(options.start ? 'Saved.' : `Saved. Start the page with: ${commandName} (or reload it if it is already open)`)
+  if (options.start) console.log('Saved.')
+  else if (linked) console.log(`Saved. Start the page in a terminal with ${commandName}. If its port is busy, use ${commandName} --port 0.`)
+  else console.log(`Saved. Start the page with: ${commandName} (or reload it if it is already open)`)
   return true
 }

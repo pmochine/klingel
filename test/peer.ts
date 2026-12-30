@@ -5,6 +5,7 @@ import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import type { TestContext } from 'node:test'
+import { T3Session } from '../src/t3.ts'
 import { productName } from '../src/meta.ts'
 import { main } from './helpers.ts'
 import { fakeMachines } from './ssh-fake.ts'
@@ -12,7 +13,7 @@ import { fakeMachines } from './ssh-fake.ts'
 export async function peer(t: TestContext) {
   const local = fakeMachines(t)
   const requests: { name: string, args: Record<string, unknown> }[] = []
-  const settings = { scope: 'orchestration:read', mode: 'online', exchanges: 0, closed: 0, revoked: 0, signed: 0 }
+  const settings = { scope: 'orchestration:read', mode: 'online', exchanges: 0, closed: 0, revoked: 0, signed: 0, initialized: 0, registrations: 0 }
   const projects = [
     { id: 'art:1', workspaceRoot: join(local.folder, 'Disk One', 'Shop', 'Posters'), title: 'Prints' },
     { id: 'art:2', workspaceRoot: join(local.folder, 'Disk Two', 'Events', 'Party'), title: 'Party' },
@@ -21,6 +22,7 @@ export async function peer(t: TestContext) {
     { id: 'art:1', workspaceRoot: '/examples/Shop/Posters', title: 'Pictures' },
     { id: 'art:2', workspaceRoot: '/examples/Shop/Returns', title: 'New requests' },
   ]
+  const links = [{ environmentId: 'store:1', label: 'Shop computer', status: 'reachable' }]
   let origin = ''
   let redirect = ''
   let challenge = ''
@@ -49,6 +51,7 @@ export async function peer(t: TestContext) {
       })
     }
     if (route === '/oauth/mcp/register') {
+      settings.registrations++
       const registration = JSON.parse(body)
       assert.equal(registration.client_name, productName)
       assert.equal(registration.token_endpoint_auth_method, 'none')
@@ -97,10 +100,14 @@ export async function peer(t: TestContext) {
     }
     const message = JSON.parse(body)
     if (message.method === 'initialize') {
-      res.setHeader('Mcp-Session-Id', 'invented-session')
+      assert.equal(req.headers['mcp-session-id'], undefined)
+      settings.initialized++
+      if (settings.mode === 'cannot restore' && settings.initialized > 1) return json({}, 503)
+      res.setHeader('Mcp-Session-Id', 'invented-session-' + settings.initialized)
       return json({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: '2025-06-18', capabilities: { tools: {} } } })
     }
-    assert.equal(req.headers['mcp-session-id'], 'invented-session')
+    const sessionId = req.headers['mcp-session-id']
+    if (sessionId !== 'invented-session-' + settings.initialized) return json({}, 404)
     assert.equal(req.headers['mcp-protocol-version'], '2025-06-18')
     if (message.method === 'notifications/initialized') {
       res.writeHead(202)
@@ -119,8 +126,7 @@ export async function peer(t: TestContext) {
     }
     if (settings.mode === 'oversize') return res.end('x'.repeat(2_100_000))
     if (name === 't3_environment_links') return reply({
-      environmentId: 'desk', links: [{ environmentId: 'store:1', label: 'Shop computer',
-        status: settings.mode === 'expired' ? 'expired' : 'reachable' }],
+      environmentId: 'desk', links: settings.mode === 'expired' ? [{ ...links[0], status: 'expired' }] : links,
     })
     if (name === 't3_project_list') {
       if (args.environmentId) assert.equal(args.environmentId, 'store:1')
@@ -134,6 +140,9 @@ export async function peer(t: TestContext) {
     assert.equal(args.environmentId, 'store:1')
     assert.equal(args.excludeLocalSubagents, true)
     assert.ok(['art:1', 'art:2'].includes(args.projectId))
+    if (settings.mode === 'revoked') return json({}, 401)
+    if (settings.mode === 'lost' || ((settings.mode === 'restart' || settings.mode === 'cannot restore') && settings.initialized === 1)) return json({}, 404)
+    if (settings.mode === 'busy' && args.projectId === 'art:2') return
     if (settings.mode === 'offline') return json({ error: 'invented-private-diagnostic' }, 503)
     const hasChat = args.projectId === 'art:1'
     return reply({
@@ -147,18 +156,34 @@ export async function peer(t: TestContext) {
   })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
-  t.after(() => { server.close(); server.closeAllConnections() })
+  const session = new T3Session()
+  t.after(async () => { await session.close(); server.close(); server.closeAllConnections() })
   const address = server.address()
   assert.ok(address && typeof address !== 'string')
-  origin = 'http://127.0.0.1:' + address.port
+  const port = address.port
+  origin = 'http://127.0.0.1:' + port
   local.stub('t3', `
     if (process.env.T3CODE_HOME !== ${JSON.stringify(local.env.T3CODE_HOME)}) process.exit(1)
     if (process.argv.slice(2).join(' ') !== 'mcp url --json') process.exit(1)
     console.log(JSON.stringify({ url: '${origin}/mcp', connect: false }))
   `)
 
-  async function run(args: string[], serving = false) {
-    const child = spawn(process.execPath, [main, ...args], { cwd: local.folder, env: local.env, stdio: ['ignore', 'pipe', 'pipe'] })
+  async function login() {
+    const mock = t.mock.method(console, 'error', (text: string) => {
+      const link = text.split('\n')[1]
+      if (link?.startsWith(origin + '/oauth/mcp/authorize?')) void fetch(link).then(reply => reply.text())
+    })
+    try {
+      await session.login(port, 'linked')
+      return session
+    } finally { mock.mock.restore() }
+  }
+
+  async function run(args: string[], serving = false, interactive = false) {
+    // Give piped test processes the same three terminal flags as an interactive launch.
+    const tty = 'for (const fd of [process.stdin, process.stdout, process.stderr]) Object.defineProperty(fd,"isTTY",{value:true})'
+    const flags = interactive ? ['--import', 'data:text/javascript,' + encodeURIComponent(tty)] : []
+    const child = spawn(process.execPath, [...flags, main, ...args], { cwd: local.folder, env: local.env, stdio: ['ignore', 'pipe', 'pipe'] })
     const timer = setTimeout(() => child.kill('SIGKILL'), 10_000)
     const exit = once(child, 'exit').then(([code]) => { clearTimeout(timer); return code })
     t.after(() => { if (child.exitCode === null) child.kill('SIGKILL') })
@@ -208,5 +233,5 @@ export async function peer(t: TestContext) {
     return { ...await finish(), url: '', stop: finish }
   }
 
-  return { ...local, run, projects, linked, settings, requests, port: address.port }
+  return { ...local, run, login, links, projects, linked, settings, requests, port }
 }

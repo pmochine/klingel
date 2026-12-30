@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { parseSettings, readSettings } from '../src/config.ts'
-import { cli, settled } from './helpers.ts'
+import { cli, settled, start } from './helpers.ts'
 import { peer } from './peer.ts'
 
 test('Import known T3 folders on different drives and combine Git results. Authorize only for the import', async t => {
@@ -78,7 +78,7 @@ test('Restart asks for a fresh grant without holding up local folders, and cance
     ] }],
   })
   settings.mode = 'no response'
-  const first = await run(['--port', '0'], true)
+  const first = await run(['--port', '0'], true, true)
   const initial = (await settled(first.url)).data.groups[0].projects
   assert.equal(initial[0].t3.problem, 'approval')
   assert.equal(initial[0].draft, null)
@@ -87,7 +87,7 @@ test('Restart asks for a fresh grant without holding up local folders, and cance
   assert.equal(settings.exchanges, 0)
   settings.mode = 'online'
   for (let i = 1; i <= 2; i++) {
-    const next = await run(['--port', '0'], true)
+    const next = await run(['--port', '0'], true, true)
     let row
     for (let attempt = 0; attempt < 30; attempt++) {
       row = (await settled(next.url)).data.groups[0].projects[0]
@@ -120,7 +120,7 @@ test('Reject unsafe paths, oversized responses, expired links and repeated curso
   const { run, settings, projects, file } = await peer(t)
   for (const mode of ['oversize', 'repeat', 'expired', 'invalid data', 'unsafe path']) {
     settings.mode = mode
-    if (mode === 'unsafe path') projects[0]!.workspaceRoot = '/example/../wrong'
+    if (mode === 'unsafe path') for (const item of projects) item.workspaceRoot = '/example/../wrong'
     const result = await run(['init', mode === 'expired' ? '--linked' : '--t3', '--yes'])
     assert.equal(result.code, 1, mode + ' ' + result.stderr)
     assert.equal(existsSync(file), false)
@@ -152,4 +152,187 @@ test('A linked machine needs its environment and project IDs and cannot also hav
   for (const bad of [{ t3: undefined }, { t3: 'bad/path' }, { path: '~/only' }]) {
     assert.throws(() => parse(machine, { ...project, ...bad }))
   }
+})
+
+const machine = { name: 'Studio', via: 't3', environment: 'store:1' } as const
+const folders = new Map([['/examples/Prints', 'art:1'], ['/examples/Posters', 'art:2']])
+
+test('A linked batch deadline omits unfinished reads without losing complete ones', async t => {
+  const { login, settings } = await peer(t)
+  const session = await login()
+  settings.mode = 'busy'
+  const timeout = AbortSignal.timeout.bind(AbortSignal)
+  t.mock.method(AbortSignal, 'timeout', (ms: number) => timeout(ms === 12_000 ? 350 : ms))
+  const result = await session.current!.read(machine, folders, new AbortController().signal)
+  assert.deepEqual([...result.keys()], ['/examples/Prints'])
+  assert.equal(typeof result.get('/examples/Prints'), 'object')
+})
+
+test('Parallel linked reads share one fresh MCP session after a server restart', async t => {
+  const { login, settings } = await peer(t)
+  const session = await login()
+  settings.mode = 'restart'
+  const result = await session.current!.read(machine, folders, new AbortController().signal)
+  assert.equal(settings.initialized, 2)
+  assert.equal(settings.exchanges, 1)
+  assert.equal(settings.signed, 1)
+  assert.deepEqual([...result.values()].map(item => typeof item === 'string' ? item : item.state).sort(), ['needs_input', 'quiet'])
+  await session.close()
+  assert.equal(settings.revoked, 1)
+})
+
+for (const mode of ['revoked', 'cannot restore', 'lost']) {
+  test('A linked grant needs approval after ' + mode + ' access, without repeated sign-ins', async t => {
+    const { login, settings } = await peer(t)
+    const session = await login()
+    settings.mode = mode
+    const result = await session.current!.read(machine, folders, new AbortController().signal)
+    assert.deepEqual([...result.values()], ['approval', 'approval'])
+    assert.ok(settings.initialized <= 2)
+    assert.equal(session.current, undefined)
+    assert.equal(settings.signed, 1)
+    await session.close()
+    assert.equal(settings.revoked, 1)
+  })
+}
+
+test('A single unsupported project or unknown link status cannot block useful imports', async t => {
+  const { run, linked, links, file } = await peer(t)
+  linked[0]!.workspaceRoot = 'Q:\\Books\\Sale'
+  links.unshift({ environmentId: 'other', label: 'Archive', status: 'paused' })
+  const result = await run(['init', '--linked', '--yes'])
+  assert.equal(result.code, 0, result.stderr)
+  assert.match(result.stderr, /Skipped 1 linked computer/i)
+  assert.match(result.stderr, /Skipped 1 project/i)
+  assert.doesNotMatch(result.stderr + result.stdout, /Q:|Archive/)
+  assert.deepEqual(readSettings(file).settings.groups[0]!.projects.map(item => item.name), ['Returns'])
+})
+
+test('Long linked labels end on a whole character and never on whitespace', async t => {
+  const { run, links, file } = await peer(t)
+  for (const end of [' Studio', '🌿 Studio']) {
+    links[0]!.label = 'a'.repeat(109) + end
+    const result = await run(['init', '--linked', '--yes'])
+    assert.equal(result.code, 0, result.stderr)
+    const name = readSettings(file).settings.machines![0]!.name
+    assert.ok(name.length <= 120 && name === name.trim() && !/\p{Cs}/u.test(name))
+    unlinkSync(file)
+  }
+})
+
+test('A new linked port is previewed and saved even when every project was already known', async t => {
+  const { run, port, configure, file } = await peer(t)
+  assert.equal((await run(['init', '--linked', '--yes'])).code, 0)
+  const initial = readSettings(file).settings
+  configure({ ...initial, t3Port: port === 50100 ? 50101 : 50100 })
+  const args = ['init', '--linked', '--t3-port', String(port)]
+  const preview = await run(args)
+  assert.match(preview.stdout, /port.*Preview only/is)
+  assert.notEqual(readSettings(file).settings.t3Port, port)
+  assert.equal((await run([...args, '--yes'])).code, 0)
+  assert.deepEqual(readSettings(file).settings, { ...initial, t3Port: port })
+})
+
+test('Without a local t3 command, linked setup offers the explicit local port', async t => {
+  const { env, bin, port, run } = await peer(t)
+  unlinkSync(join(bin, 't3'))
+  const result = await cli(env, ['init', '--linked'])
+  assert.equal(result.code, 1)
+  assert.match(result.stderr, /t3 command.*PATH.*--t3-port/is)
+  assert.equal((await run(['init', '--linked', '--t3-port', String(port), '--yes'])).code, 0)
+})
+
+const linkedShop = { name: 'Books', machine: machine.name, path: '/examples/Prints', t3: 'art:1' }
+
+test('JSON, pipelines and unattended servers never start an implicit T3 sign-in', async t => {
+  const { run, settings, port, configure, env } = await peer(t)
+  const { origin } = await start(t, env, ['--demo'])
+  configure({
+    port: Number(new URL(origin).port), t3Port: port, machines: [machine],
+    groups: [{ name: 'Shop', projects: [linkedShop] }],
+  })
+  const json = await run(['list', '--json'], false, true)
+  const list = await run(['list'])
+  const unattended = await run(['--port', '0'], true)
+  await settled(unattended.url)
+  const output = await unattended.stop()
+  assert.equal(settings.registrations, 0)
+  assert.equal(JSON.parse(json.stdout)[0].t3.problem, 'approval')
+  assert.match(list.stdout, /terminal/i)
+  assert.doesNotMatch(json.stderr + list.stderr + output.stderr, /oauth\/mcp/)
+})
+
+test('An interactive mixed list signs in once, while an explicit local selection needs no sign-in', async t => {
+  const { run, settings, port, configure, env, folder, stub } = await peer(t)
+  const { origin } = await start(t, env, ['--demo'])
+  stub('t3', 'console.log("[]")')
+  configure({
+    port: Number(new URL(origin).port), t3Port: port, machines: [machine],
+    groups: [{ name: 'Shop', projects: [linkedShop, { name: 'Cards', path: folder }] }],
+  })
+  const local = await run(['list', '--machine', 'local'], false, true)
+  assert.match(local.stdout, /Cards · quiet/)
+  assert.equal(settings.registrations, 0)
+  const answer = await run(['list'], false, true)
+  assert.equal(answer.code, 0)
+  assert.match(answer.stdout, /Books · Studio · needs you/)
+  assert.equal(settings.signed, 1)
+  assert.equal(settings.revoked, 1)
+})
+
+test('A login service keeps its port and offers a working foreground command for linked projects', async t => {
+  const { run, configure, folder, settings, port, env } = await peer(t)
+  const config = { machines: [machine], t3Port: port, groups: [{ name: 'Shop', projects: [linkedShop] }] }
+  configure(config)
+  const service = await run(['--port', '0', '--log', join(folder, 'service.log')], true)
+  configure({ ...config, port: Number(new URL(service.url).port) })
+  const row = (await settled(service.url)).data.groups[0].projects[0]
+  assert.equal(row.t3.problem, 'approval')
+  const opening = await cli(env, ['open', 'Books'])
+  const list = await cli(env, ['list'])
+  assert.equal(settings.registrations, 0)
+  assert.match(opening.stderr, /--port 0/)
+  assert.match(list.stdout, /--port 0/)
+  const foreground = await run(['--port', '0'], true, true)
+  assert.notEqual(foreground.url, service.url)
+  for (let attempt = 0; attempt < 30 && !settings.exchanges; attempt++) await delay(50)
+  assert.equal((await settled(foreground.url)).data.groups[0].projects[0].state, 'needs_input')
+  assert.match((await service.stop()).stderr, /--port 0/)
+  await foreground.stop()
+})
+
+test('Import skips a parent reference but keeps a safe local project on the next page', async t => {
+  const { run, projects, file } = await peer(t)
+  projects[0]!.workspaceRoot = '/examples/../private'
+  const result = await run(['init', '--t3', '--yes'])
+  assert.equal(result.code, 0)
+  assert.match(result.stderr, /Skipped 1 project/)
+  const saved = readSettings(file)
+  assert.doesNotMatch(saved.raw!, /private|Posters/)
+  assert.equal(saved.settings.groups[0]!.projects[0]!.name, 'Party')
+})
+
+test('Whitespace and control characters in a linked label cannot reach a terminal or invalidate setup', async t => {
+  const { run, links, file } = await peer(t)
+  links[0]!.label = '  \u202e\u001b '
+  const result = await run(['init', '--linked', '--yes'])
+  assert.equal(result.code, 0)
+  assert.ok(!result.stdout.includes('\u001b') && !result.stdout.includes('\u202e'))
+  assert.equal(readSettings(file).settings.machines![0]!.name, 'Linked')
+})
+
+test('Adding the first linked computer to an existing page explains approval and keeps other readers live', async t => {
+  const { configure, folder, env, port, stub, settings } = await peer(t)
+  const local = { name: 'Cards', path: folder }
+  stub('t3', 'console.log("[]")')
+  configure({ groups: [{ name: 'Print', projects: [local] }] })
+  const { origin } = await start(t, env)
+  assert.equal((await settled(origin)).data.groups[0].projects[0].state, 'quiet')
+  configure({ port: Number(new URL(origin).port), t3Port: port, machines: [machine],
+    groups: [{ name: 'Print', projects: [local, linkedShop] }] })
+  const [cards, books] = (await settled(origin)).data.groups[0].projects
+  assert.equal(cards.state, 'quiet')
+  assert.equal(books.t3.problem, 'approval')
+  assert.match((await cli(env, ['list'])).stdout, /--port 0/)
+  assert.equal(settings.registrations, 0)
 })

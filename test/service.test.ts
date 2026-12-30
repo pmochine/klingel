@@ -44,3 +44,11 @@ test('No service on Linux or from the temporary npx cache', async t => {
   await assert.rejects(install({ ...service(folder, calls), script: '/sample/_npx/1a/dist/main.js' }), /npm install -g/)
   assert.equal(calls.length, 0)
 })
+
+test('The login service explains how to view linked machines without taking its port', async t => {
+  const { folder } = home(t)
+  const messages: string[] = []
+  t.mock.method(console, 'error', (text: string) => messages.push(text))
+  await install(service(folder, []), { groups: [], machines: [{ name: 'Books', via: 't3', environment: 'paper' }] })
+  assert.match(messages.join(' '), /cannot sign in.*SSH.*--port 0/)
+})

@@ -1,6 +1,8 @@
 import { basename, isAbsolute, normalize } from 'node:path'
+import { aborted } from 'node:util'
 import { label, record, type LinkedMachine } from './config.ts'
 import { productName, version } from './meta.ts'
+import { batchTimeout, SourceError } from './run.ts'
 import type { Batch } from './ssh.ts'
 import { authorize } from './t3-access.ts'
 import { parseThreads } from './threads.ts'
@@ -34,7 +36,7 @@ export class T3Session {
   current?: T3
 
   async login(port: number | undefined, purpose: 'import' | 'linked') {
-    this.work ??= connectT3(port, purpose, this.abort.signal)
+    this.work ??= connectT3(port, purpose, this.abort.signal, () => { this.current = undefined })
     this.current = await this.work
     return this.current
   }
@@ -49,12 +51,13 @@ export class T3Session {
 }
 
 /** One public MCP session. The only tools exposed here return lists. */
-export async function connectT3(port: number | undefined, purpose: 'import' | 'linked', signal: AbortSignal) {
+async function connectT3(port: number | undefined, purpose: 'import' | 'linked', signal: AbortSignal, expired: () => void) {
   const access = await authorize(port, purpose, signal)
   let session: string | undefined
   let protocol: string | undefined
   let sequence = 0
   let closed = false
+  let approval = false
   function headers() {
     return {
       ...(session && { 'Mcp-Session-Id': session }),
@@ -71,30 +74,48 @@ export async function connectT3(port: number | undefined, purpose: 'import' | 'l
     if (closed || abort.aborted) throw invalid()
     const id = ++sequence
     const notification = method === 'notifications/initialized'
+    const sent = session
     const response = await access.mcp({
       method: 'POST', headers: { ...headers(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', method, params, ...(!notification && { id }) }), signal: abort,
     })
     if (budget && (budget.bytes -= Buffer.byteLength(response.text)) < 0) throw invalid()
-    if (response.session && session && session !== response.session) throw invalid()
-    session ??= response.session
+    if (response.session && sent && sent !== response.session) throw invalid()
+    if (method === 'initialize') session = response.session
     return notification ? {} : envelope(response.text, response.type, id)
   }
-  try {
+  async function initialize() {
+    session = protocol = undefined
     const init = await rpc('initialize', {
       protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: productName, version },
     }, signal)
     if (typeof init.protocolVersion !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(init.protocolVersion)) throw invalid()
     protocol = init.protocolVersion
     await rpc('notifications/initialized', undefined, signal)
+  }
+  let ready = initialize()
+  try {
+    await ready
   } catch {
     await close()
     throw new Error('T3 Code could not start a read-only MCP session.')
   }
 
   async function call(name: Tool, args: object, abort: AbortSignal, budget?: { bytes: number }) {
+    const invoke = () => rpc('tools/call', { name, arguments: args }, abort, budget)
+    const previous = ready
     try {
-      const result = await rpc('tools/call', { name, arguments: args }, abort, budget)
+      await previous
+      if (approval) throw invalid()
+      const result = await invoke().catch(async error => {
+        if (abort.aborted || !record(error) || error.status !== 404) throw error
+        // A restart forgets the MCP session. Concurrent calls share one new
+        // handshake with the existing grant and each retry a read only once.
+        if (ready === previous) ready = initialize().catch(() => { approval = true; expired() })
+        await ready
+        if (approval) throw invalid()
+        return invoke()
+      })
       if (result.isError) throw invalid()
       if (record(result.structuredContent)) return result.structuredContent
       const first: unknown = Array.isArray(result.content) && result.content[0]
@@ -102,7 +123,13 @@ export async function connectT3(port: number | undefined, purpose: 'import' | 'l
         const value: unknown = JSON.parse(first.text)
         if (record(value)) return value
       }
-    } catch { /* No server output belongs in errors. */ }
+    } catch (error) {
+      if (record(error) && (error.status === 401 || error.status === 403 || error.status === 404)) {
+        approval = true
+        expired()
+      }
+      if (approval) throw new SourceError('approval')
+    }
     throw invalid()
   }
 
@@ -117,8 +144,8 @@ export async function connectT3(port: number | undefined, purpose: 'import' | 'l
       const rows = threads ? result.threads : result.projects
       if (!Array.isArray(rows) || rows.length > 100 || (threads && result.projectId !== args.projectId)) throw invalid()
       for (const row of rows) {
-        if (!record(row)) throw invalid()
-        accept(row)
+        if (threads && !record(row)) throw invalid()
+        accept(record(row) ? row : {})
       }
       const next = result.nextCursor
       if (next === null) return
@@ -130,40 +157,49 @@ export async function connectT3(port: number | undefined, purpose: 'import' | 'l
 
   async function projects(environmentId?: string) {
     const found: KnownProject[] = []
+    let skipped = 0
     const abort = AbortSignal.any([signal, AbortSignal.timeout(20_000)])
     await pages('t3_project_list', { environmentId }, abort, { bytes: 12 * 1024 * 1024 }, row => {
       if (row.deletedAt || row.archivedAt) return
       const path = row.workspaceRoot
-      if (!label(path) || !isAbsolute(path) || !label(basename(path)) || path.length > 4096
-        || path.split('/').includes('..') || /\p{Bidi_Control}/u.test(path)
-        || typeof row.id !== 'string' || !/^[\w:-]{1,256}$/.test(row.id)) throw invalid()
+      if (!label(path) || !isAbsolute(path) || !label(basename(normalize(path))) || path.length > 4096
+        || path.split('/').includes('..') || typeof row.id !== 'string' || !/^[\w:-]{1,256}$/.test(row.id)) {
+        skipped++
+        return
+      }
       const modified = typeof row.updatedAt === 'string' ? Date.parse(row.updatedAt) : 0
       found.push({ path: normalize(path).replace(/\/$/, ''), id: row.id, modified: modified || 0 })
     })
+    if (skipped) console.error(`Skipped ${skipped} ${skipped === 1 ? 'project' : 'projects'} with an unsupported path or ID.`)
+    if (skipped && !found.length) throw new Error('No supported projects in the T3 Code list.')
     return found
   }
 
   async function links() {
     const result = await call('t3_environment_links', {}, signal)
     if (!Array.isArray(result.links) || result.links.length > 500) throw invalid()
-    return result.links.map((row: unknown) => {
+    const links = result.links.flatMap((row: unknown) => {
       if (!record(row) || !validId(row.environmentId) || row.environmentId === result.environmentId
-        || !label(row.label) || /\p{Bidi_Control}/u.test(row.label) || row.label.length > 256
-        || !['reachable', 'unreachable', 'expired'].includes(String(row.status))) throw invalid()
-      return { environment: row.environmentId, label: row.label, status: row.status as string }
+        || typeof row.label !== 'string' || typeof row.status !== 'string'
+        || !['reachable', 'unreachable', 'expired'].includes(row.status)) return []
+      const name = row.label.replace(/[\p{Cc}\p{Cs}\p{Bidi_Control}]/gu, ' ').trim() || 'Linked'
+      return [{ environment: row.environmentId, label: name, status: row.status }]
     })
+    const skipped = result.links.length - links.length
+    if (skipped) console.error(`Skipped ${skipped} linked ${skipped === 1 ? 'computer' : 'computers'} with unsupported details.`)
+    return links
   }
 
   // Read only the projects visible in Klingel. T3 limits history reads to two.
   async function read(machine: LinkedMachine, projects: Map<string, string>, cancel: AbortSignal): Promise<Batch> {
-    const abort = AbortSignal.any([signal, cancel, AbortSignal.timeout(12_000)])
+    const abort = AbortSignal.any([signal, cancel, AbortSignal.timeout(batchTimeout)])
     const budget = { bytes: 8 * 1024 * 1024 }
     const result: Batch = new Map()
     const queue = projects.entries()
     const environmentId = machine.environment
     async function worker() {
       for (const [path, projectId] of queue) {
-        if (abort.aborted || budget.bytes <= 0) break
+        if (abort.aborted || approval || budget.bytes <= 0) break
         const rows: unknown[] = []
         try {
           await pages('t3_thread_list', { environmentId, projectId }, abort, budget, row => {
@@ -173,11 +209,17 @@ export async function connectT3(port: number | undefined, purpose: 'import' | 'l
             const link = `https://app.t3.codes/threads/${encodeURIComponent(environmentId)}/${encodeURIComponent(row.threadId)}`
             rows.push({ ...row, link })
           })
-          result.set(path, parseThreads(rows))
-        } catch { result.set(path, 'disconnected') }
+          if (!abort.aborted) result.set(path, parseThreads(rows))
+        } catch {
+          if (!abort.aborted) result.set(path, 'disconnected')
+        }
       }
     }
-    await Promise.all([worker(), worker()])
+    // A shared reinitialization may still be useful for other machines after
+    // this batch expires. Do not extend its budget to wait for the handshake.
+    const reading = Promise.all([worker(), worker()])
+    await Promise.race([reading, aborted(abort, reading)])
+    if (approval) for (const path of projects.keys()) result.set(path, 'approval')
     return result
   }
 

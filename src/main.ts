@@ -9,13 +9,14 @@ import { init } from './init.ts'
 import { watched } from './live.ts'
 import { logger } from './log.ts'
 import { change, edit, relocate } from './manage.ts'
-import { commandName, configPath, defaultPort, initCommand, productName, version } from './meta.ts'
+import { approvalGuide, commandName, configPath, defaultPort, initCommand, productName, version } from './meta.ts'
 import { shortPath } from './paths.ts'
 import { serve } from './server.ts'
 import { findProgram, install, uninstall } from './service.ts'
 import { T3Session } from './t3.ts'
 
 const session = new T3Session()
+const terminal = process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY
 let serving = false
 
 const usage = 'Usage:\n' + [
@@ -60,7 +61,7 @@ async function start(flags: { demo?: boolean, port?: string, log?: string, 't3-p
   const listen = port ?? (flags.demo ? defaultPort : live().settings.port ?? defaultPort)
   const server = await serve({ live, port: listen, demo: flags.demo, log }).catch(error => {
     if (error.code !== 'EADDRINUSE') throw error
-    throw new Error(`Port ${listen} is in use. Is it already running? Choose another one with --port.`)
+    throw new Error(`Port ${listen} is in use. Is it already running? Run "${commandName} --port 0" to use a free port.`)
   })
   serving = true
   log('start')
@@ -76,7 +77,7 @@ async function start(flags: { demo?: boolean, port?: string, log?: string, 't3-p
   const address = server.address()
   if (address && typeof address !== 'string') console.log(`${productName}${flags.demo ? ' demo' : ''}: http://127.0.0.1:${address.port}`)
   if (!flags.demo && !session.current && live().settings.machines?.some(machine => machine.via === 't3')) {
-    if (flags.log) console.error('To use linked computers, start the page in a terminal and sign in to T3 Code.')
+    if (flags.log || !terminal) console.error(approvalGuide)
     else {
       const t3Port = flags['t3-port'] === undefined ? live().settings.t3Port : Number(flags['t3-port'])
       void session.login(t3Port, 'linked').then(() => {
@@ -107,8 +108,7 @@ async function service(action: string | undefined) {
     return
   }
   const { settings } = readSettings()
-  const programs = ['t3', ...(settings.machines?.some(machine => machine.via !== 't3') ? ['ssh'] : []), ...(settings.herdr ? ['herdr'] : []), ...(settings.cmux ? ['cmux'] : [])]
-  await install(target, programs)
+  await install(target, settings)
   console.log(`Service installed: http://127.0.0.1:${settings.port ?? defaultPort}`)
 }
 
@@ -168,7 +168,7 @@ async function main(argv: string[]) {
   }
   const text = rest.join(' ')
   if (name !== 'list' && !text) throw new UsageError()
-  console.log(await command(name as 'list' | 'path' | 'open', text, { ...values, session }))
+  console.log(await command(name as 'list' | 'path' | 'open', text, { ...values, session: terminal ? session : undefined }))
 }
 
 function cancel() {
