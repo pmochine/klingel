@@ -1,14 +1,37 @@
-# Klingel
+<!-- Reserved for the banner image at docs/images/banner.webp -->
 
-*Every project has a name on the door. Klingel shows you who's ringing.*
+<h1 align="center">Klingel</h1>
 
-Klingel (KLING-el) is German for doorbell. Picture the panel at a Berlin front door with every name on it, also the quiet neighbors.
+<p align="center">
+  <em>(KLING-el), German for doorbell.</em>
+</p>
 
-A small local web page and command line tool that lists all your coding projects, grouped, including the quiet ones, sorted by who is waiting: needs you, working, to review, quiet. One click or tap opens the right chat in T3 Code.
+<p align="center">
+  <strong>Every project has a name on the door.</strong><br>
+  Klingel shows you who's ringing.
+</p>
+
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#where-the-names-come-from">Names</a> ·
+  <a href="#languages-and-themes">Languages and themes</a> ·
+  <a href="#configuration">Configuration</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a> ·
+  <a href="#issues">Issues</a>
+</p>
+
+---
+
+Klingel lists your coding projects on a local page and in the terminal. See who needs you, who's working and what's ready to review. Even the quiet projects have a place. Tap a project to open the right chat in T3 Code.
 
 Unofficial. Not affiliated with or endorsed by T3 Tools, Inc.
 
-![The demo page with invented projects](docs/screenshot.png)
+<picture>
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/klingel-dark.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/klingel-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/klingel-dark.gif">
+  <img src="docs/images/klingel-light.gif" width="100%" alt="Klingel groups invented projects by status. The demo opens the waiting moss-cli chat, returns to the list and shows all projects.">
+</picture>
 
 ## Requirements
 
@@ -20,7 +43,7 @@ Unofficial. Not affiliated with or endorsed by T3 Tools, Inc.
 
 ## Install
 
-Try it with invented projects first. This touches neither T3 Code nor your files.
+Try the demo with invented projects. It reads no configuration and runs no T3 commands.
 
 ```sh
 npx klingel --demo
@@ -33,7 +56,7 @@ npx klingel init ~/code
 npx klingel
 ```
 
-The page is at `http://127.0.0.1:43110`. `init` looks for git repositories up to four folders deep, groups them by parent folder, shows a preview and asks before it writes. Run it again any time: it only adds.
+Open `http://127.0.0.1:43110`. The `init` command looks for Git repositories up to four folders deep. It shows a preview and asks before writing.
 
 To get the command `klingel`, install globally with `npm install -g klingel`.
 
@@ -46,6 +69,29 @@ To get the command `klingel`, install globally with `npm install -g klingel`.
 | `klingel path <name>` | print the folder of a project |
 | `klingel open <name>` | open it in T3 Code (`--herdr` for herdr) |
 | `klingel service install` | start at login, macOS only, needs the global install |
+
+## Where the names come from
+
+`init` takes the project name from its folder and the group name from the parent folder. For example, `~/code/studio/paper-kite` gives you **paper-kite** in **studio**. Chats keep their titles from T3 Code.
+
+These commands edit the configuration and leave your folders in place. Running `init` again only adds new repositories.
+
+| Command | What it does |
+| --- | --- |
+| `klingel rename <name> <new name>` | rename a project |
+| `klingel rename --group <old> <new>` | rename a group |
+| `klingel move <project> <group>` | move a project into a group, creating it if needed |
+| `klingel hide <name>` | hide a project or group |
+| `klingel show <name>` | show it again |
+| `klingel edit` | print the configuration path and open it with `$VISUAL` or `$EDITOR` if set |
+
+Quote names with spaces, as in `klingel rename paper-kite "Paper Kite"`. If several names match, Klingel lists them. Use `group/project` to pick one, or `--group` to hide or show a group.
+
+## Languages and themes
+
+The page follows your browser language and system theme. Open **Settings** beside the name to choose a language, a mode (System, Light or Dark) and colors (Original, Berlin door, Plum, Sand or Forest). Each browser remembers its choices.
+
+The page supports English, German, Spanish, French, Italian, Brazilian Portuguese, Dutch, Polish, Turkish, Ukrainian, Arabic (right to left), Japanese, Korean and Simplified Chinese. Other languages fall back to English. The command line stays in English.
 
 ## Phone access (optional)
 
@@ -88,21 +134,23 @@ Requests that come through Tailscale can read the list. They cannot open windows
 
 - A project needs `name` and an absolute `path` (`~/` works).
 - `order` sorts groups and projects. `hidden` removes a group or project, including other entries for the same folder.
-- `t3`: the T3 project id, only needed to open a project without any chat straight from the phone.
-- With `"herdr": true`, a group or project can set `session`, a project can set `workspace` (id or label), and `"open": "herdr"` makes the main click open herdr instead of T3 Code. `"cmux": true` also brings the cmux window with that session to the front.
+- Set `t3` to the T3 project ID to open a project without a chat from your phone.
+- When you rename a group, `initName` keeps the original name so new projects can join the same group.
+- With `"herdr": true`, a group or project can set `session`. A project can also set `workspace` by ID or label.
+- Set `"open": "herdr"` to open herdr on click. Set `"cmux": true` to bring the cmux window with that session to the front.
 
 ## Privacy
 
 - No telemetry and no requests to outside services.
 - Chat titles are read from `t3`, held in memory and shown to you. No chat content is stored or logged. The log holds fixed messages only.
-- Your browser stores two view choices, one of them with the names of folded groups.
-- The server checks the `Host` and `Origin` headers, sends a strict content security policy and starts programs without a shell, with time and output limits.
+- Your browser remembers the view, folded group names, language, mode and colors.
+- The server checks `Host` and `Origin` and sends a strict content security policy. It runs commands without a shell and limits their time and output.
 - Anyone who can run programs on your computer can read the list. It is meant for a single-user machine.
 
 ## Limits
 
 - "To review" needs herdr. T3 Code does not report whether you have seen a finished chat, so without herdr finished chats count as quiet.
-- `t3` has no command that lists projects, so `init` finds git repositories only. Folders without git can be added by hand.
+- `init` finds Git repositories only. You can add other folders with `klingel edit`.
 - Linked worktrees and submodules are skipped by `init`.
 - Opening a project that has no chat uses `t3 app`, which needs the T3 Code desktop app. If T3 Code does not know the project, this command adds it.
 - The links that open a new draft on a phone are not documented by T3 Code and may change.
@@ -117,6 +165,10 @@ tailscale serve --bg --https=8453 off    # if you set up phone access
 npm uninstall -g klingel
 rm -r ~/.config/klingel
 ```
+
+## Issues
+
+[Open an issue on GitHub](https://github.com/pmochine/klingel/issues) or contact [@philippmochine on X](https://x.com/philippmochine). For security problems, follow the [security policy](SECURITY.md).
 
 ## License
 

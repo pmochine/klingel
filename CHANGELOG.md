@@ -2,4 +2,7 @@
 
 ## 0.1.0 (unreleased)
 
-First public version: project overview sorted by who is waiting, links into T3 Code, `init`, `list`, `path`, `open`, demo mode, optional herdr, cmux, LaunchAgent and Tailscale access.
+- See which projects need you and open their chats in T3 Code. Try the demo with invented projects.
+- Choose from 14 languages, three display modes and five color palettes.
+- Find, list, rename, move, hide and show projects from the command line.
+- Optional support for herdr, cmux, a macOS LaunchAgent and Tailscale access.
