@@ -77,6 +77,7 @@
   "localMachine": "ローカル",
   "notConnected": "未接続",
   "reconnect": "接続が切れています。ドライブまたはコンピュータを再接続してください。",
+  "approvalHint": "ターミナルで {product} を起動し、T3 Code で読み取り専用のアクセスを許可してください。",
   "remoteOld": "古い情報",
   "remoteOffline": "オフライン",
   "remoteMissing": "コマンドなし",

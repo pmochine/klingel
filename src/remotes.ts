@@ -2,10 +2,12 @@ import type { Group, Machine } from './config.ts'
 import type { Sample } from './overview.ts'
 import { SourceError, type Problem } from './run.ts'
 import { readMachine, type Batch } from './ssh.ts'
+import type { T3Session } from './t3.ts'
 import type { ThreadList } from './threads.ts'
 
 interface Remote {
   machine: Machine
+  ids: Map<string, string>
   samples: Map<string, Sample<ThreadList>>
   failures: number
   due: number
@@ -13,7 +15,7 @@ interface Remote {
 }
 
 /** One bounded queue across all requests and configuration reloads. No polling without a reader. */
-export function createRemotes(read = readMachine, now = Date.now) {
+export function createRemotes(read = readMachine, now = Date.now, session?: T3Session) {
   let machines = new Map<string, Remote>()
   const queue: Remote[] = []
   let active = 0
@@ -22,27 +24,28 @@ export function createRemotes(read = readMachine, now = Date.now) {
 
   function configure(groups: Group[]) {
     const next = new Map<string, Remote>()
-    for (const { machine, path } of groups.flatMap(group => group.projects)) {
+    for (const { machine, path, t3 } of groups.flatMap(group => group.projects)) {
       if (!machine) continue
       let remote = next.get(machine.name)
       if (!remote) {
-        remote = { machine: { ...machine }, samples: new Map(), failures: 0, due: 0 }
+        remote = { machine: { ...machine }, ids: new Map(), samples: new Map(), failures: 0, due: 0 }
         next.set(machine.name, remote)
       }
       remote.samples.set(path, {})
+      if (t3) remote.ids.set(path, t3)
     }
     for (const [name, previous] of machines) {
       const current = next.get(name)
       if (current && previous.machine.host === current.machine.host && previous.machine.environment === current.machine.environment) {
         const paths = [...current.samples.keys()]
         // Renames and moves only change labels. Keep the running batch and its retry schedule.
-        if (previous.samples.size === paths.length && paths.every(path => previous.samples.has(path))) {
+        if (previous.samples.size === paths.length && paths.every(path => previous.samples.has(path) && previous.ids.get(path) === current.ids.get(path))) {
           next.set(name, previous)
           continue
         }
         for (const path of paths) {
           const old = previous.samples.get(path)
-          if (old) current.samples.set(path, { ...old, checkingSince: undefined })
+          if (old && previous.ids.get(path) === current.ids.get(path)) current.samples.set(path, { ...old, checkingSince: undefined })
         }
       }
       previous.pending?.abort()
@@ -56,9 +59,18 @@ export function createRemotes(read = readMachine, now = Date.now) {
     let results: Batch | undefined
     let failure: Problem = 'disconnected'
     try {
-      results = await read(remote.machine.host, [...remote.samples.keys()], signal)
+      if (remote.machine.via === 't3') {
+        if (!session?.current) throw new SourceError('approval')
+        results = await session.current.read(remote.machine, remote.ids, signal)
+        // If a deadline interrupted a long list, start with the remaining projects next time.
+        for (const path of results.keys()) {
+          const id = remote.ids.get(path)!
+          remote.ids.delete(path)
+          remote.ids.set(path, id)
+        }
+      } else results = await read(remote.machine.host, [...remote.samples.keys()], signal)
     } catch (error) {
-      if (error instanceof SourceError && error.problem === 'missing') failure = 'missing'
+      if (error instanceof SourceError && error.problem !== 'unreachable') failure = error.problem
     }
     if (signal.aborted) return
     const time = now()
@@ -99,7 +111,9 @@ export function createRemotes(read = readMachine, now = Date.now) {
 
   function refresh() {
     for (const remote of machines.values()) {
-      if (remote.pending || now() < remote.due) continue
+      const approved = session?.current && remote.machine.via === 't3'
+        && remote.samples.values().next().value?.failed === 'approval'
+      if (remote.pending || (!approved && now() < remote.due)) continue
       remote.pending = new AbortController()
       queue.push(remote)
       idle ??= new Promise<void>(resolve => { done = resolve })

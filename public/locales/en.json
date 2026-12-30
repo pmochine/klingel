@@ -77,6 +77,7 @@
   "localMachine": "Local",
   "notConnected": "Not connected",
   "reconnect": "Not connected. Reconnect the drive or computer.",
+  "approvalHint": "Start {product} in a terminal and approve read-only access in T3 Code.",
   "remoteOld": "out of date",
   "remoteOffline": "offline",
   "remoteMissing": "command missing",

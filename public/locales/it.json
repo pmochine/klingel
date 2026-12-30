@@ -77,6 +77,7 @@
   "localMachine": "Locale",
   "notConnected": "Non connesso",
   "reconnect": "Connessione assente. Ricollega il disco o il computer.",
+  "approvalHint": "Avvia {product} in un terminale e consenti l’accesso in sola lettura in T3 Code.",
   "remoteOld": "dati vecchi",
   "remoteOffline": "offline",
   "remoteMissing": "comando assente",

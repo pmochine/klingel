@@ -3,9 +3,11 @@ import { draftLink, threadLink } from '../public/links.js'
 import { catalog, fold, machineFor, readSettings, record, type Settings } from './config.ts'
 import { requireFolder } from './disk.ts'
 import { readSession } from './herdr.ts'
-import { defaultPort, initCommand } from './meta.ts'
+import { commandName, defaultPort, initCommand } from './meta.ts'
 import { headless, openLink, openProject, type Open, type Place } from './open.ts'
 import { createOverview, projectId, type Overview, type ProjectView } from './overview.ts'
+import { createRemotes } from './remotes.ts'
+import type { T3Session } from './t3.ts'
 import { shortPath } from './paths.ts'
 import { readThreads } from './threads.ts'
 
@@ -31,7 +33,8 @@ export function describe(rows: Row[]) {
     const machine = row.machine ? ' · ' + row.machine : ''
     const pending = row.machine && row.t3.status === 'pending' ? ' · checking' : ''
     const old = row.t3.status === 'stale' ? ' · stale' : ''
-    const offline = row.t3.problem === 'disconnected' ? ' · not connected' : row.machine && row.t3.status === 'unavailable' ? ' · offline' : ''
+    const offline = row.t3.problem === 'approval' ? ` · start ${commandName} to sign in to T3 Code`
+      : row.t3.problem === 'disconnected' ? ' · not connected' : row.machine && row.t3.status === 'unavailable' ? ' · offline' : ''
     lines.push(`  ${row.name}${machine} · ${row.state ? words[row.state] : 'unknown'}${old}${offline}${pending} · ${row.machine ? row.path : shortPath(row.path)}`)
     for (const thread of row.threads) lines.push(`    chat "${thread.title}" · ${thread.id}`)
   }
@@ -72,9 +75,10 @@ export interface CommandOptions {
   open?: Open
   openLink?: (link: string) => Promise<void>
   linksOnly?: boolean
+  session?: T3Session
 }
 
-async function list(settings: Settings, selected?: string) {
+async function list(settings: Settings, selected?: string, session?: T3Session) {
   const machine = selected === undefined ? undefined : machineFor(settings, selected)?.name
   const match = (row: ProjectView) => selected === undefined || row.machine === machine
   const deadline = Date.now() + 2_000
@@ -88,7 +92,9 @@ async function list(settings: Settings, selected?: string) {
     const groups = catalog(settings).map(group => ({
       ...group, projects: group.projects.filter(row => selected === undefined || row.machine?.name === machine),
     }))
-    const overview = createOverview(groups)
+    const entries = groups.flatMap(group => group.projects)
+    if (entries.length && entries.every(item => item.machine?.via === 't3')) await session?.login(settings.t3Port, 'linked')
+    const overview = createOverview(groups, undefined, Date.now, createRemotes(undefined, Date.now, session))
     const reading = overview.refresh()
     if (selected === undefined && settings.machines?.length) {
       // A slow remote must not hold up the local list.
@@ -111,11 +117,13 @@ async function openByLink(settings: Settings, id: string, machine: string | unde
     const groups = catalog(settings).map(group => ({
       ...group, projects: group.projects.filter(project => project.machine?.name === machine),
     }))
-    const overview = createOverview(groups)
+    if (machine && machineFor(settings, machine)?.via === 't3') await options.session?.login(settings.t3Port, 'linked')
+    const overview = createOverview(groups, undefined, Date.now, createRemotes(undefined, Date.now, options.session))
     await overview.refresh()
     row = find(overview.snapshot())
   }
   if (!row) throw new Error('Project no longer listed.')
+  if (row.t3.problem === 'approval') throw new Error(`Start ${commandName} in a terminal and sign in to T3 Code.`)
   if (row.t3.problem === 'disconnected') throw new Error('Not connected. Reconnect the drive or computer.')
   const threads = row.threads.toSorted((a, b) => Number(b.state === 'needs_input') - Number(a.state === 'needs_input'))
   const link = threads.length ? threads.map(thread => threadLink(thread.link, thread.id, true)).find(Boolean) : draftLink(row.draft)
@@ -138,7 +146,7 @@ export async function command(name: 'list' | 'path' | 'open', text: string, opti
   const none = () => new Error(`No project matches "${text}".`)
 
   if (name === 'list') {
-    const all = await list(settings, options.machine)
+    const all = await list(settings, options.machine, options.session)
     const rows = text ? find(all, text) : all
     if (!rows.length) throw none()
     return options.json ? JSON.stringify(rows, null, 2) : describe(rows)

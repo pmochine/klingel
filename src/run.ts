@@ -10,7 +10,7 @@ export function validSession(name: string) {
   return name !== '.' && name !== '..' && name.length > 0 && !/[/\p{Cc}]/u.test(name)
 }
 
-export type Problem = 'missing' | 'unreachable' | 'disconnected'
+export type Problem = 'missing' | 'unreachable' | 'disconnected' | 'approval'
 
 /** Carries no output of the failed tool, which could contain private data. */
 export class SourceError extends Error {

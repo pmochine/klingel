@@ -77,6 +77,7 @@
   "localMachine": "Local",
   "notConnected": "Hors ligne",
   "reconnect": "Hors ligne. Reconnectez le disque ou l’ordinateur.",
+  "approvalHint": "Lancez {product} dans un terminal et autorisez la lecture seule dans T3 Code.",
   "remoteOld": "périmé",
   "remoteOffline": "hors ligne",
   "remoteMissing": "commande absente",

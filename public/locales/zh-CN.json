@@ -77,6 +77,7 @@
   "localMachine": "本机",
   "notConnected": "未连接",
   "reconnect": "连接已断开。请重新连接驱动器或电脑。",
+  "approvalHint": "在终端中启动 {product}，然后在 T3 Code 中允许只读访问。",
   "remoteOld": "数据已过期",
   "remoteOffline": "离线",
   "remoteMissing": "找不到命令",

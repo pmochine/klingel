@@ -139,6 +139,7 @@ export async function relocate(name: string, folder: string, disk: boolean, file
     const { project } = lookup(settings, name, 'rename', false, selected)
     if (!project) throw new Error('No matching project.')
     if (project.machine) {
+      if (machineFor(settings, project.machine)?.via === 't3') throw new Error('The linked project path comes from T3 Code.')
       if (!isAbsolute(folder) && !folder.startsWith('~/')) throw new Error('Use an absolute remote path or start with ~/.')
       next.set(project, projectPath(folder, project.machine))
     } else {

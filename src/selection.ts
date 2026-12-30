@@ -11,8 +11,9 @@ export const ask: Ask = async question => {
   }
 }
 
-export async function folderQuestion(prompt: Ask) {
-  console.log('Enter one folder per line. Press Enter to finish. An empty list searches the current folder.')
+export async function folderQuestion(prompt: Ask, additional = false) {
+  console.log(additional ? 'Optional extra folders, one per line. Press Enter to finish.'
+    : 'Enter one folder per line. Press Enter to finish. An empty list searches the current folder.')
   const folders: string[] = []
   for (;;) {
     const folder = await prompt('Folder:')

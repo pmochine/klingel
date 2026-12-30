@@ -77,6 +77,7 @@
   "localMachine": "محلي",
   "notConnected": "غير متصل",
   "reconnect": "الاتصال مقطوع. أعد توصيل القرص أو الحاسوب.",
+  "approvalHint": "شغّل {product} في الطرفية واسمح بالقراءة فقط في T3 Code.",
   "remoteOld": "بيانات قديمة",
   "remoteOffline": "غير متصل",
   "remoteMissing": "الأمر غير موجود",

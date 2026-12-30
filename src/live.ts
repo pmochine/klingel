@@ -5,6 +5,7 @@ import { saveSettings } from './init.ts'
 import type { Log } from './log.ts'
 import { createOverview, type Overview, type Sample } from './overview.ts'
 import { createRemotes } from './remotes.ts'
+import type { T3Session } from './t3.ts'
 import { readThreads, type ThreadList } from './threads.ts'
 
 export interface Live {
@@ -32,8 +33,8 @@ export function fixed(settings: Settings, overview = createOverview(catalog(sett
 }
 
 /** Reloads the configuration when the file changes, so `init` needs no restart. */
-export function watched(file: string, log: Log) {
-  const remotes = createRemotes()
+export function watched(file: string, log: Log, session?: T3Session) {
+  const remotes = createRemotes(undefined, Date.now, session)
   const history = new Map<string, Sample<ThreadList>>()
   function load({ settings, raw }: ReturnType<typeof readSettings>): Live {
     return {

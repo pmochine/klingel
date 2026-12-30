@@ -77,6 +77,7 @@
   "localMachine": "Local",
   "notConnected": "Sem conexão",
   "reconnect": "Sem conexão. Reconecte a unidade ou o computador.",
+  "approvalHint": "Inicie o {product} em um terminal e permita o acesso somente leitura no T3 Code.",
   "remoteOld": "desatualizado",
   "remoteOffline": "offline",
   "remoteMissing": "falta um comando",

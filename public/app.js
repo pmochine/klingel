@@ -148,7 +148,7 @@ async function openProject(from, project, place) {
 
 /** @param {ProjectView} project */
 function offline(project) {
-  return project.t3.problem === 'disconnected'
+  return project.t3.problem === 'disconnected' || project.t3.problem === 'approval'
 }
 
 /** @param {HTMLElement} from @param {ProjectView} project */
@@ -331,7 +331,8 @@ function showChats(project) {
     paragraph.textContent = text
     chats.append(paragraph)
   }
-  if (offline(project)) note(t('reconnect'))
+  if (project.t3.problem === 'approval') note(t('approvalHint', { product }))
+  else if (offline(project)) note(t('reconnect'))
   if (project.t3.status === 'stale' && project.t3.asOf) note(t('stale', { source: 'T3', time: lastSeen(project.t3.asOf) }))
   if (!offline(project) && project.t3.status === 'unavailable') note(t('unreachable', { source: 'T3 Code' }))
   if (project.t3.status === 'pending') note(t('asking'))

@@ -1,12 +1,13 @@
 import { closeSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
-import { fold, label, machineFor, parseSettings, readSettings, sshHost, type GroupEntry, type Machine, type ProjectEntry, type Settings } from './config.ts'
+import { fold, label, machineFor, parseSettings, readSettings, sshHost, type GroupEntry, type LinkedMachine, type ProjectEntry, type Settings, type SshMachine } from './config.ts'
 import { discover } from './discover.ts'
 import { commandName, configPath } from './meta.ts'
 import { projectPath, shortPath } from './paths.ts'
 import { absolutePath } from './ssh.ts'
 import { scanDepth, scanFolder, type Scan } from './scan.ts'
-import { ask, choose, folderQuestion, recent } from './selection.ts'
+import { ask, choose, folderQuestion, recent, type Ask } from './selection.ts'
+import { T3Session, type T3, type KnownProject } from './t3.ts'
 
 export { findRepositories, scanDepth } from './scan.ts'
 
@@ -100,13 +101,19 @@ export interface InitOptions {
   depth?: string
   recent?: string
   start?: boolean
+  t3?: boolean
+  linked?: boolean
+  't3-port'?: string
 }
 
-function sshSetup(settings: Settings, host: string, name?: string): Machine {
+function sshSetup(settings: Settings, host: string, name?: string): SshMachine {
   if (!sshHost(host)) throw new Error('Use one SSH host or alias. Put SSH options in your SSH configuration.')
   const prior = settings.machines?.find(item => item.host === host)
-  if (prior && (!name || fold(name) === fold(prior.name))) return prior
-  const proposed = name ?? host.split('@').at(-1)!
+  if (prior && prior.via !== 't3' && (!name || fold(name) === fold(prior.name))) return prior
+  let proposed = name ?? 'Remote'
+  if (name === undefined) {
+    for (let n = 2; settings.machines?.some(item => fold(item.name) === fold(proposed)); n++) proposed = 'Remote ' + n
+  }
   if (!label(proposed) || proposed.length > 120 || proposed.trim() !== proposed
     || /\p{Bidi_Control}/u.test(proposed) || fold(proposed) === 'local') {
     throw new Error('Choose a short display name with --machine. The name "local" is reserved.')
@@ -124,7 +131,7 @@ function clean(path: string) {
   return path.replace(/[\p{Cc}\p{Bidi_Control}]/gu, '?')
 }
 
-async function search(roots: string[], depth: number, machine?: Machine) {
+async function search(roots: string[], depth: number, machine?: SshMachine) {
   const found: string[] = []
   const activity: Scan['activity'] = {}
   let failed = 0
@@ -170,21 +177,92 @@ async function search(roots: string[], depth: number, machine?: Machine) {
   return { found, activity, remote, failed }
 }
 
-export async function init(folders: string[], options: InitOptions, file = configPath, prompt = process.stdin.isTTY ? ask : undefined) {
+async function chooseLink(t3: T3, settings: Settings, selected: string | undefined, prompt?: Ask): Promise<LinkedMachine> {
+  const links = await t3.links()
+  const guide = 'In T3 Code, open Settings > Environments > Linked environments.'
+  if (!links.length) throw new Error('No linked computers. ' + guide)
+  const prior = settings.machines?.find(item => selected && fold(item.name) === fold(selected))
+  const matches = links.filter(item => !selected || (prior?.via === 't3'
+    ? item.environment === prior.environment : fold(item.label) === fold(selected) || item.environment === selected))
+  let link = matches.length === 1 ? matches[0] : undefined
+  if (!link) {
+    for (const [i, item] of links.entries()) console.log(`  ${i + 1}. ${item.label} (${item.environment}, ${item.status})`)
+    if (!prompt || selected) throw new Error('Choose a linked computer with --machine and its environment ID.')
+    const answer = await prompt('Which computer? Enter its number or press Enter to cancel:')
+    link = links[Number(answer) - 1]
+    if (!link) throw new Error('No computer selected. Nothing changed.')
+  }
+  if (link.status !== 'reachable') throw new Error(`${link.label} is ${link.status}. ${guide}`)
+  const existing = settings.machines?.find(item => item.via === 't3' && item.environment === link.environment)
+  if (existing?.via === 't3') return existing
+  let name = link.label.trim().slice(0, 110)
+  for (let i = 2; fold(name) === 'local' || settings.machines?.some(item => fold(item.name) === fold(name)); i++) {
+    name = link.label.trim().slice(0, 110) + ' ' + i
+  }
+  const created: LinkedMachine = { name, environment: link.environment, via: 't3' }
+  settings.machines ??= []
+  settings.machines.push(created)
+  return created
+}
+
+export async function init(folders: string[], options: InitOptions, file = configPath,
+  prompt = process.stdin.isTTY ? ask : undefined, session = new T3Session()) {
   const { settings, raw } = readSettings(file)
   const { yes, machine: selected } = options
   const depth = options.depth === undefined ? scanDepth : Number(options.depth)
   if (!/^\d{1,2}$/.test(options.depth ?? String(scanDepth)) || depth > 32) throw new Error('Use --depth with a number from 0 to 32.')
   if (options.recent !== undefined && !/^[1-9]\d{0,4}$/.test(options.recent)) throw new Error('Use --recent with a positive number of days.')
-  const machine = options.ssh !== undefined ? sshSetup(settings, options.ssh, selected)
-    : selected === undefined ? undefined : machineFor(settings, selected)
-  if (!folders.length && !machine && !yes && prompt) folders = await folderQuestion(prompt)
-  const roots = folders.length ? folders : ['.']
-  const { found, activity, remote, failed } = await search(roots, depth, machine)
-  if (failed === roots.length) throw new Error('No accessible folders. Nothing changed.')
+  if (options.ssh !== undefined && (options.linked || options.t3)) throw new Error('Choose SSH or T3 Code for this scan.')
+  const configured = options.ssh !== undefined ? sshSetup(settings, options.ssh, selected)
+    : selected === undefined || options.linked ? undefined : machineFor(settings, selected)
+  const linked = options.linked || configured?.via === 't3'
+  if (linked && folders.length) throw new Error('Linked environments list projects from T3 Code. Use --ssh to search remote folders.')
+  if (options.t3 && (linked || configured)) throw new Error('--t3 imports local projects. Use --linked for another computer.')
+  const port = options['t3-port'] === undefined ? settings.t3Port : Number(options['t3-port'])
+  if (port !== undefined && !(Number.isInteger(port) && port > 0 && port <= 65535)) throw new Error('Invalid T3 Code port.')
+  const interactive = !yes && !folders.length && !configured && !linked && !options.t3
+  let useT3 = options.t3
+  if (interactive && prompt) {
+    useT3 = /^y(es)?$/i.test(await prompt('Include the projects T3 Code knows on this computer? This needs read-only approval. [y/N]'))
+  } else if (!folders.length && !configured && !linked && !useT3) {
+    console.error(`Use ${commandName} init --t3 to include projects known to T3 Code. Searching the current folder.`)
+  }
+  let machine = configured
+  let known: KnownProject[] = []
+  if (useT3 || linked) {
+    try {
+      const t3 = await session.login(port, linked ? 'linked' : 'import')
+      if (linked) {
+        machine = await chooseLink(t3, settings, selected, yes ? undefined : prompt)
+        if (port) settings.t3Port = port
+      }
+      known = await t3.projects(machine?.environment)
+      console.error(`Found ${known.length} projects in T3 Code.`)
+    } catch (error) {
+      if (linked || (!interactive && !folders.length)) throw error
+      console.error(error instanceof Error ? error.message : 'T3 Code is unavailable.')
+      console.error('Continuing with folders only.')
+      useT3 = false
+    } finally {
+      if (!linked || !options.start) await session.close()
+    }
+  }
+  if (interactive && prompt) folders = await folderQuestion(prompt, useT3)
+  const roots = folders.length || useT3 || linked ? folders : ['.']
+  const scan = await search(roots, depth, machine?.via === 't3' ? undefined : machine)
+  if (roots.length && scan.failed === roots.length && !known.length) throw new Error('No accessible folders. Nothing changed.')
+  const remote = machine?.via === 't3' ? { machine: machine.name, home: '/' } : scan.remote
+  const { found, activity } = scan
+  const ids = new Map<string, string>()
+  for (const project of known) {
+    found.push(project.path)
+    ids.set(project.path, project.id)
+    activity[project.path] = Math.max(activity[project.path] ?? 0, project.modified)
+  }
   const { draft, additions } = plan(settings, found, remote)
+  for (const { path, entry } of additions) if (ids.has(path)) entry.t3 = ids.get(path)!
   if (!additions.length) {
-    console.log(found.length ? 'Nothing new. All repositories are already listed.' : 'No git repositories found.')
+    console.log(found.length ? 'Nothing new. All projects are already listed.' : useT3 || linked ? 'No projects found.' : 'No git repositories found.')
     return found.length > 0
   }
   let items = options.recent ? recent(additions, activity, Number(options.recent)) : additions

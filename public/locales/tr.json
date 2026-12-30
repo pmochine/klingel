@@ -77,6 +77,7 @@
   "localMachine": "Yerel",
   "notConnected": "Bağlı değil",
   "reconnect": "Bağlantı yok. Diski veya bilgisayarı yeniden bağlayın.",
+  "approvalHint": "Terminalde {product} uygulamasını başlatın ve T3 Code’da salt okuma erişimine izin verin.",
   "remoteOld": "eski veri",
   "remoteOffline": "çevrimdışı",
   "remoteMissing": "komut yok",

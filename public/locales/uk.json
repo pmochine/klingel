@@ -77,6 +77,7 @@
   "localMachine": "Локально",
   "notConnected": "Немає зв’язку",
   "reconnect": "Немає зв’язку. Підключіть диск або комп’ютер знову.",
+  "approvalHint": "Запустіть {product} у терміналі та надайте доступ лише для читання в T3 Code.",
   "remoteOld": "застаріло",
   "remoteOffline": "не в мережі",
   "remoteMissing": "немає команди",

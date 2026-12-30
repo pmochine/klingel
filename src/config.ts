@@ -14,12 +14,22 @@ interface Entry {
   open?: 't3' | 'herdr'
 }
 
-export interface Machine {
+export interface SshMachine {
+  via?: 'ssh'
   name: string
   host: string
   /** Optional T3 environment ID when no chat on this machine has supplied one. */
   environment?: string
 }
+
+export interface LinkedMachine {
+  via: 't3'
+  name: string
+  environment: string
+  host?: never
+}
+
+export type Machine = SshMachine | LinkedMachine
 
 export interface ProjectEntry extends Entry {
   machine?: string
@@ -37,6 +47,7 @@ export interface GroupEntry extends Entry {
 
 export interface Settings {
   port?: number
+  t3Port?: number
   herdr?: boolean
   cmux?: boolean
   hosts?: string[]
@@ -114,12 +125,15 @@ function validate(value: unknown): asserts value is Settings {
   require_(record(value) && Array.isArray(value.groups), 'the file needs a "groups" list')
   const port = value.port === undefined ? defaultPort : value.port
   require_(typeof port === 'number' && Number.isInteger(port) && port >= 1 && port <= 65535, 'port must be between 1 and 65535')
+  require_(value.t3Port === undefined || (typeof value.t3Port === 'number' && Number.isInteger(value.t3Port)
+    && value.t3Port >= 1 && value.t3Port <= 65535), 't3Port must be between 1 and 65535')
   require_(optionalBoolean(value.herdr), 'herdr must be true or false')
   require_(optionalBoolean(value.cmux), 'cmux must be true or false')
   require_(value.hosts === undefined || (Array.isArray(value.hosts) && value.hosts.every(host)), 'hosts must list host names, optionally with a port')
   require_(value.allowedLogins === undefined || (Array.isArray(value.allowedLogins)
     && value.allowedLogins.every(login => label(login) && !/[,\s]/.test(login))), 'allowedLogins must list single logins')
   const machines = new Set<string>()
+  const linked = new Set<string>()
   if (value.machines !== undefined) {
     require_(Array.isArray(value.machines), 'machines must be a list')
     const used = new Set(['local'])
@@ -129,7 +143,13 @@ function validate(value: unknown): asserts value is Settings {
         && machine.name === machine.name.trim() && !/\p{Bidi_Control}/u.test(machine.name), where + '.name is invalid')
       require_(!used.has(fold(machine.name)), where + '.name must be unique and cannot be "local"')
       used.add(fold(machine.name))
-      require_(sshHost(machine.host), where + '.host must be an SSH host or alias')
+      if (machine.via === 't3') {
+        require_(machine.host === undefined && machine.environment !== undefined, where + ' needs a T3 environment and no SSH host')
+        linked.add(machine.name)
+      } else {
+        require_(machine.via === undefined || machine.via === 'ssh', where + '.via must be "ssh" or "t3"')
+        require_(sshHost(machine.host), where + '.host must be an SSH host or alias')
+      }
       require_(machine.environment === undefined || (typeof machine.environment === 'string'
         && /^[\w:-][\w.:-]{0,255}$/.test(machine.environment)), where + '.environment is not a T3 environment id')
       machines.add(machine.name)
@@ -149,6 +169,8 @@ function validate(value: unknown): asserts value is Settings {
       require_(label(project.path) && (isAbsolute(project.path) || project.path.startsWith('~/')), at + '.path must be absolute or start with ~/')
       if (project.machine !== undefined) {
         require_(typeof project.machine === 'string' && machines.has(project.machine), at + '.machine must name a configured machine')
+        if (linked.has(project.machine)) require_(isAbsolute(project.path) && typeof project.t3 === 'string'
+          && project.t3.length <= 256, at + ' needs a T3 project id and an absolute path')
         require_(!project.path.split('/').includes('..') && project.path.length <= 4096, at + '.path is not a valid remote path')
       }
       require_(project.workspace === undefined || label(project.workspace), at + '.workspace must be a non-empty string')

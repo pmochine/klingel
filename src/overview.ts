@@ -138,7 +138,7 @@ export function createOverview(groups: Group[], sources: Sources = { readThreads
     const session = project.session ? sessions.get(project.session) : undefined
     const workspaces = session?.value?.filter(ws => matches(project, ws))
     const updating = machine ? sample.checkingSince !== undefined : !!pending && time - started! < 10_000
-    const disconnected = sample.failed === 'disconnected'
+    const disconnected = sample.failed === 'disconnected' || sample.failed === 'approval'
     const states: State[] = [sample.value?.state ?? null]
     if (session) states.push(...(workspaces ? workspaces.map(ws => ws.state) : [null]))
     return {

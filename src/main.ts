@@ -13,11 +13,18 @@ import { commandName, configPath, defaultPort, initCommand, productName, version
 import { shortPath } from './paths.ts'
 import { serve } from './server.ts'
 import { findProgram, install, uninstall } from './service.ts'
+import { T3Session } from './t3.ts'
+
+const session = new T3Session()
+let serving = false
 
 const usage = 'Usage:\n' + [
   ['[--port <number>]', 'start the page on 127.0.0.1'],
   ['--demo', 'start with invented projects'],
   ['init [folder...] [--yes]', 'find Git repositories and add them'],
+  ['init --t3 [folder...]', 'include the projects known to local T3 Code'],
+  ['init --linked --start', 'use a computer linked in T3 Code'],
+  ['init --t3-port <port>', 'use this local T3 Code HTTP port'],
   ['init --ssh <host> [folder...] --start', 'add an SSH machine and start the page'],
   ['init --machine <name>', 'find more repositories on a machine'],
   ['init --depth <levels>', 'search deeper (default 4, maximum 32)'],
@@ -40,7 +47,7 @@ const usage = 'Usage:\n' + [
 
 class UsageError extends Error {}
 
-async function start(flags: { demo?: boolean, port?: string, log?: string }) {
+async function start(flags: { demo?: boolean, port?: string, log?: string, 't3-port'?: string }) {
   const port = flags.port === undefined ? undefined : Number(flags.port)
   if (port !== undefined && !(Number.isInteger(port) && port >= 0 && port <= 65535)) throw new UsageError()
   const log = logger(flags.log)
@@ -48,13 +55,14 @@ async function start(flags: { demo?: boolean, port?: string, log?: string }) {
     log('crash')
     process.exit(1)
   })
-  const live = flags.demo ? (state => () => state)(demo()) : watched(configPath, log)
+  const live = flags.demo ? (state => () => state)(demo()) : watched(configPath, log, session)
   // The demo ignores the user's configuration, including its port.
   const listen = port ?? (flags.demo ? defaultPort : live().settings.port ?? defaultPort)
   const server = await serve({ live, port: listen, demo: flags.demo, log }).catch(error => {
     if (error.code !== 'EADDRINUSE') throw error
     throw new Error(`Port ${listen} is in use. Is it already running? Choose another one with --port.`)
   })
+  serving = true
   log('start')
   if (!flags.demo) {
     if (!live().settings.groups.length) console.log(`No projects yet (${shortPath(configPath)}). Run: ${initCommand}`)
@@ -62,14 +70,24 @@ async function start(flags: { demo?: boolean, port?: string, log?: string }) {
     if ((!machines?.length || groups.some(group => group.projects.some(project => !project.machine))) && !findProgram('t3', process.env.PATH ?? '')) {
       console.log('The t3 command is not on your PATH. Local projects are listed without chat status.')
     }
-    if (machines?.length && !findProgram('ssh', process.env.PATH ?? '')) console.log('The ssh command is not on your PATH.')
+    if (machines?.some(machine => machine.via !== 't3') && !findProgram('ssh', process.env.PATH ?? '')) console.log('The ssh command is not on your PATH.')
   }
-  // The address comes last, so it is the line one sees.
+  // Do not wait on a new sign-in before serving local or SSH projects.
   const address = server.address()
   if (address && typeof address !== 'string') console.log(`${productName}${flags.demo ? ' demo' : ''}: http://127.0.0.1:${address.port}`)
+  if (!flags.demo && !session.current && live().settings.machines?.some(machine => machine.via === 't3')) {
+    if (flags.log) console.error('To use linked computers, start the page in a terminal and sign in to T3 Code.')
+    else {
+      const t3Port = flags['t3-port'] === undefined ? live().settings.t3Port : Number(flags['t3-port'])
+      void session.login(t3Port, 'linked').then(() => {
+        console.log('Connected to T3 Code. Reload the page to see linked projects.')
+      }, error => console.error(error instanceof Error ? error.message : 'T3 Code sign-in failed.'))
+    }
+  }
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.once(signal, () => {
       live().overview.stop()
+      void session.close()
       server.close(() => log('stopped'))
       server.closeAllConnections()
     })
@@ -88,7 +106,7 @@ async function service(action: string | undefined) {
     return
   }
   const { settings } = readSettings()
-  const programs = ['t3', ...(settings.machines?.length ? ['ssh'] : []), ...(settings.herdr ? ['herdr'] : []), ...(settings.cmux ? ['cmux'] : [])]
+  const programs = ['t3', ...(settings.machines?.some(machine => machine.via !== 't3') ? ['ssh'] : []), ...(settings.herdr ? ['herdr'] : []), ...(settings.cmux ? ['cmux'] : [])]
   await install(target, programs)
   console.log(`Service installed: http://127.0.0.1:${settings.port ?? defaultPort}`)
 }
@@ -102,6 +120,7 @@ async function main(argv: string[]) {
         demo: { type: 'boolean' }, port: { type: 'string' }, log: { type: 'string' }, yes: { type: 'boolean' },
         json: { type: 'boolean' }, herdr: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean', short: 'v' },
+        linked: { type: 'boolean' }, t3: { type: 'boolean' }, 't3-port': { type: 'string' },
         depth: { type: 'string' }, recent: { type: 'string' }, ssh: { type: 'string' }, start: { type: 'boolean' },
         disk: { type: 'boolean' }, group: { type: 'boolean' }, machine: { type: 'string' },
       },
@@ -113,17 +132,20 @@ async function main(argv: string[]) {
   if (values.help) return console.log(usage)
   if (values.version) return console.log(version)
   const allowed: Record<string, string[]> = {
-    start: ['demo', 'port', 'log'], init: ['yes', 'machine', 'depth', 'recent', 'ssh', 'start', 'port'], list: ['json', 'machine'], path: ['machine'], open: ['herdr', 'machine'], service: [],
+    start: ['demo', 'port', 'log', 't3-port'],
+    init: ['yes', 'machine', 'depth', 'recent', 'ssh', 'start', 'port', 't3', 'linked', 't3-port'],
+    list: ['json', 'machine'], path: ['machine'], open: ['herdr', 'machine'], service: [],
     relocate: ['disk', 'machine'], rename: ['group', 'machine'], move: ['machine'], hide: ['group', 'machine'], show: ['group', 'machine'], edit: [],
   }
   const key = name ?? 'start'
   const known = allowed[key]
   if (!Object.hasOwn(allowed, key) || !known || Object.keys(values).some(flag => !known.includes(flag))) throw new UsageError()
+  if (values['t3-port'] !== undefined && (values.demo || !/^[1-9]\d{0,4}$/.test(values['t3-port']) || Number(values['t3-port']) > 65535)) throw new UsageError()
   if (!name) return start(values)
   if (name === 'start' || (values.group && values.machine !== undefined)) throw new UsageError()
   if (name === 'init') {
     if (values.port !== undefined && (!values.start || !/^\d{1,5}$/.test(values.port) || Number(values.port) > 65535)) throw new UsageError()
-    const saved = await init(rest, values)
+    const saved = await init(rest, values, configPath, undefined, session)
     if (values.start && saved) await start(values)
     return
   }
@@ -145,13 +167,22 @@ async function main(argv: string[]) {
   }
   const text = rest.join(' ')
   if (name !== 'list' && !text) throw new UsageError()
-  console.log(await command(name as 'list' | 'path' | 'open', text, values))
+  console.log(await command(name as 'list' | 'path' | 'open', text, { ...values, session }))
 }
 
+function cancel() {
+  if (serving) return
+  process.exitCode = 130
+  void session.close()
+}
+process.once('SIGINT', cancel)
+process.once('SIGTERM', cancel)
 try {
   await main(process.argv.slice(2))
 } catch (error) {
   if (error instanceof UsageError) console.error(usage)
   else console.error(error instanceof ConfigError || error instanceof Error ? error.message : 'Failed')
   process.exitCode = error instanceof UsageError ? 2 : 1
+} finally {
+  if (!serving) await session.close()
 }
