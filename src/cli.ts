@@ -100,17 +100,10 @@ async function list(settings: Settings, groups: Group[], session?: T3Session) {
   // A full remote-only list can need several waves of four SSH batches.
   const wait = local ? undefined : remoteWait(machines.size)
   let data = await fromServer(settings.port ?? defaultPort, ready, wait)
-  // A login service cannot approve linked reads. A terminal can use a
-  // separate, short-lived grant without changing the service or its port.
-  if (!data || (session && data.groups.some(group => group.projects.some(row => match(row) && row.t3.problem === 'approval')))) {
-    if (session && entries.some(item => item.machine?.via === 't3')) {
-      try {
-        await session.login(settings.t3Port, 'linked')
-      } catch (error) {
-        if (entries.every(item => item.machine?.via === 't3')) throw error
-        console.error(error instanceof Error ? error.message : approvalGuide)
-      }
-    }
+  // Never hold local or SSH results behind an interactive sign-in.
+  const canPrompt = session && entries.every(item => item.machine?.via === 't3')
+  if (!data || (canPrompt && data.groups.some(group => group.projects.some(row => match(row) && row.t3.problem === 'approval')))) {
+    if (canPrompt) await session.login(settings.t3Port, 'linked')
     const overview = createOverview(groups, undefined, Date.now, createRemotes(undefined, Date.now, session))
     const reading = overview.refresh()
     if (mixed) {
@@ -161,17 +154,22 @@ export async function command(name: 'list' | 'path' | 'open', text: string, opti
   if (!groups.some(group => group.projects.length)) throw new Error('No projects yet. Run: ' + initCommand)
   const none = () => new Error(`No project matches "${text}".`)
 
+  const entries = groups.flatMap(group => group.projects.map(project => ({ ...project, group: group.name })))
+  const matching = text ? find(entries, text) : entries
+  const [project] = matching
+  if (!project) throw none()
+
   if (name === 'list') {
+    if (text) {
+      // Sibling chats can still supply an empty project's environment ID.
+      const machines = new Set(matching.map(item => item.machine))
+      groups = groups.map(group => ({ ...group, projects: group.projects.filter(item => machines.has(item.machine)) }))
+    }
     const all = await list(settings, groups, options.json ? undefined : options.session)
     const rows = text ? find(all, text) : all
     if (!rows.length) throw none()
     return options.json ? JSON.stringify(rows, null, 2) : describe(rows)
   }
-
-  const entries = groups.flatMap(group => group.projects.map(project => ({ ...project, group: group.name })))
-  const matching = find(entries, text)
-  const [project] = matching
-  if (!project) throw none()
   if (matching.length > 1) throw new Error('Several projects match: ' + matching.map(row => `${row.group}/${row.name} (--machine ${row.machine?.name ?? 'local'})`).join(', '))
   if (name === 'path') return project.path
 

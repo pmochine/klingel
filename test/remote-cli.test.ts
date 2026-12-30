@@ -92,6 +92,9 @@ test('Without a running page a selected machine is read once and local data stay
   await command('open', 'Book', { settings: config, machine: 'North', openLink: async url => { links.push(url) } })
   assert.deepEqual(links, ['t3code://new/draft?environmentId=winter&projectId=id%3Abook'])
   assert.deepEqual(calls().map(args => args.at(-2)), ['winter', 'winter'])
+  const book = await cli(env, ['list', 'Book', '--json'])
+  assert.deepEqual(JSON.parse(book.stdout).map((row: { draft: string }) => row.draft), links)
+  assert.equal(calls().length, 3)
 })
 
 test('Desktop dispatch uses one URI argument. Linux without a display does not need a window manager', async () => {

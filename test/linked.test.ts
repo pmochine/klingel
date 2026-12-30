@@ -352,22 +352,29 @@ test('JSON, pipelines and unattended servers never start an implicit T3 sign-in'
   assert.doesNotMatch(json.stderr + list.stderr + output.stderr, /oauth\/mcp/)
 })
 
-test('An interactive mixed list signs in once, while an explicit local selection needs no sign-in', async t => {
+test('Only a fully linked selection can prompt, with or without a running login service', async t => {
   const { run, settings, port, configure, env, folder, stub } = await peer(t)
-  const { origin } = await start(t, env, ['--demo'])
   stub('t3', 'console.log("[]")')
-  configure({
-    port: Number(new URL(origin).port), t3Port: port, machines: [machine],
-    groups: [{ name: 'Shop', projects: [linkedShop, { name: 'Cards', path: folder }] }],
-  })
-  const local = await run(['list', '--machine', 'local'], false, true)
-  assert.match(local.stdout, /Cards · quiet/)
-  assert.equal(settings.registrations, 0)
-  const answer = await run(['list'], false, true)
-  assert.equal(answer.code, 0)
-  assert.match(answer.stdout, /Books · Studio · needs you/)
-  assert.equal(settings.signed, 1)
-  assert.equal(settings.revoked, 1)
+  for (const flags of [['--demo'], []]) {
+    const { origin } = await start(t, env, flags)
+    configure({
+      port: Number(new URL(origin).port), t3Port: port, machines: [machine],
+      groups: [{ name: 'Shop', projects: [linkedShop, { name: 'Cards', path: folder }] }],
+    })
+    const before = settings.registrations
+    for (const args of [[], ['Cards'], ['--machine', 'local']]) {
+      const result = await run(['list', ...args], false, true)
+      assert.equal(result.code, 0, result.stderr)
+      assert.match(result.stdout, /Cards · quiet/)
+      assert.equal(settings.registrations, before)
+      if (!args.length) assert.match(result.stdout, /Books · Studio · unknown · sign-in needed[\s\S]*--port 0/)
+      else assert.doesNotMatch(result.stdout, /Books/)
+    }
+    const linked = await run(['list', ...(flags.length ? ['Books'] : ['--machine', 'Studio'])], false, true)
+    assert.match(linked.stdout, /Books · Studio · needs you/)
+    assert.equal(settings.signed, before + 1)
+    assert.equal(settings.revoked, before + 1)
+  }
 })
 
 test('A login service keeps its port and offers a working foreground command for linked projects', async t => {
