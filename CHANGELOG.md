@@ -17,15 +17,15 @@
 - Preview projects known to T3 Code with read-only approval. Combine them with Git folders on several disks. Choose by group or recent activity. Use `--depth`, `--recent`, `--yes` and `--start` to control setup.
 - Scans show progress, report missing folders and depth limits, and skip backups. An unsupported T3 project or linked computer no longer blocks the rest of the import.
 - Repeating `init` through a symlink keeps existing names and hidden entries. Suggested groups avoid ambiguous names. Interrupted writes cannot block later saves.
-- A disconnected drive keeps its last chats in memory. A click checks the drive again so you can open a chat as soon as it returns. Slow local reads get a pause before another poll. A stuck probe no longer takes more slots on each refresh. Use `relocate` to correct a changed path or mount point.
+- A disconnected drive keeps its last chats in memory. A click checks the drive again so you can open a chat as soon as it returns. Slow local reads get a pause before another poll. Folder checks on custom mounts share a limit. Setup keeps responsive symlink checks and warns about paths that timed out. Use `relocate` to correct a changed path or mount point.
 
 ### Several machines
 
 - Run Klingel on a laptop with all projects elsewhere, or mix local and remote projects. Use SSH or linked T3 environments. Search by machine or pass `--machine`. A headless Linux server can serve a laptop through an SSH tunnel.
 - Open remote chats and drafts by link in their own environment. The computer running Klingel never opens a remote folder. Empty local projects use the desktop opener on Linux.
-- Batch SSH reads per machine. Keep the last good results, retry offline computers less often and give remote-only lists time to finish. A batch deadline preserves waiting chats. Reloading stops obsolete work.
+- Show local results as soon as they are ready. Only an entirely linked selection can prompt for sign-in. Batch SSH reads per machine. Keep the last good results, retry offline computers less often and give remote-only lists time to finish. A batch deadline preserves waiting chats. Stalled reads on SSH and linked computers give healthy projects a turn. Reloading stops obsolete work.
 - Healthy machines go first on retries. A batch with no successful reads waits longer before retrying. One unreadable project no longer marks the computer offline or hides other projects. Reads accept up to 1,000 open chats per project.
-- Separate remote warnings from JSON. Setup explains missing commands, SSH paths, duplicate hosts and scan timeouts. SSH handles symlinked roots, remote command settings and unreliable activity dates.
-- Recover a lost T3 session or explain how to approve access again. Save changes to `--t3-port` even when there are no new projects. Linked reads work in a terminal alongside the login service.
+- Separate remote warnings from JSON and close the batch pipes before starting each remote T3 command. Setup explains missing commands, SSH paths, duplicate hosts and scan timeouts. SSH handles symlinked roots, remote command settings and unreliable activity dates.
+- Recover a lost T3 session, retry a temporary failure without signing in again or explain how to renew approval. Save changes to `--t3-port` even when there are no new projects. Linked reads work in a terminal alongside the login service.
 - Finish the approval page before closing its connection. A declined sign-in can be retried. Cancellation during sign-in revokes a grant if T3 already issued it.
 - Check link targets, keep terminal output on its own lines and handle long machine names safely. The page explains setup problems in all 14 languages.

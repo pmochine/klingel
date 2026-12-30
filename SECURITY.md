@@ -22,9 +22,9 @@ These browser checks do not protect against programs already running on the comp
 
 ## Drives and project discovery
 
-Local scans run in a separate process. They stop after 20,000 folders, 100,000 directory entries or a time limit of 30 seconds per root. The default depth is four, with a maximum of 32. A scan checks Git file dates for recent activity. It reads no file contents. A scan can start at a symlink. It skips nested symlinks. During setup, Klingel resolves saved folders for comparison so the same project cannot reappear through another root.
+Local scans run in a separate process. They stop after 20,000 folders, 100,000 directory entries or a time limit of 30 seconds per root. The default depth is four, with a maximum of 32. A scan checks Git file dates for recent activity. It reads no file contents. A scan can start at a symlink. It skips nested symlinks. During setup, Klingel resolves saved paths to detect aliases. After three seconds it warns and compares any unanswered paths as written. Aliases for those paths may go undetected.
 
-A separate process checks directories with a 1.5-second timeout. At most one probe runs per recognized mount, even if the operating system delays its exit. The server checks a visible local folder again before opening it. The page can ask about a known project ID, never a path. A disconnected drive or machine keeps only the last successful result in memory. Those cached chats cannot be opened through the page.
+A separate process checks directories with a 1.5-second timeout. At most one probe runs per recognized mount. Elsewhere the limit is two per parent directory. Up to 16 probes can run in total, including any still waiting for the operating system to let them exit. The server checks a visible local folder again before opening it. The page can ask about a known project ID, never a path. A disconnected drive or machine keeps only the last successful result in memory. Those cached chats cannot be opened through the page.
 
 Use `relocate` in a terminal to change a stored path. The page cannot do this. Check the destination before changing a mount prefix. Klingel cannot verify a disk’s identity if a different disk is mounted at the same path.
 
@@ -36,9 +36,9 @@ Klingel explains the request in the terminal before sign-in. Choose **Read only*
 
 The [OAuth callback](https://datatracker.ietf.org/doc/html/rfc8252#section-7.3) listens on a temporary loopback port for up to two minutes. It checks the host, state and issuer. The client uses PKCE with S256 and exchanges the one-time code directly with the local T3 server. The page never receives the code or token.
 
-T3 grants access for 30 days. Klingel requests [revocation](https://datatracker.ietf.org/doc/html/rfc7009) after import or on normal exit for linked reads. A crash, forced stop or unavailable T3 server can prevent that. Revoke any leftover grant under **T3 Code → Settings → Sharing & access**. Klingel can renew a lost MCP session once with the same in-memory grant. If T3 rejects the grant or renewal fails, open a fresh foreground page with `klingel --port 0` and approve access again.
+T3 grants access for 30 days. Klingel requests [revocation](https://datatracker.ietf.org/doc/html/rfc7009) after import or on normal exit for linked reads. A crash, forced stop or unavailable T3 server can prevent that. Revoke any leftover grant under **T3 Code → Settings → Sharing & access**. Klingel renews a lost MCP session with the same in-memory grant. If the server is temporarily unavailable, Klingel tries again on the next poll. If T3 rejects the grant or reports the session missing again after renewal, open a fresh foreground page with `klingel --port 0` and approve access again.
 
-The login service, unattended readers and `list --json` never start a sign-in. Interactive `list` and `open` can request their own grant if a running service lacks approval. It belongs to that command alone.
+The login service, unattended readers and `list --json` never start a sign-in. Interactive `list` and `open` can request a grant for that command alone when all selected projects are linked and the page has no approval.
 
 ## Several machines
 
@@ -46,7 +46,7 @@ Only configure machines and SSH aliases you trust. Your local SSH configuration 
 
 SSH runs in batch mode with strict host key checking. Klingel disables prompts, agent and X11 forwarding, port forwards, shared control sockets, local commands and configured remote commands. Verify the host key yourself before using an alias. The only remote command is `sh -s`. A fixed script on standard input quotes each path as a single word. A scan sends the requested roots and saved paths for that same machine, including hidden ones, to compare aliases. It checks for `t3`, looks for Git folders and uses `stat` for activity dates when available. Status reads run `t3 thread list` once per visible project within a single connection. The JSON and diagnostics stay separate.
 
-Up to four machines are read at once, separately from local projects. SSH has a four-second connection timeout. Status batches get 12 seconds. An SSH scan gets 60 seconds and shares the folder and entry limits across its roots. The script is capped at 1 MiB. Output is capped at 8 MiB per stream and 2 MiB per project. If a read hits the time or output limit, only complete replies with the matching project index count. An interrupted project keeps its last state. The next batch starts with unfinished reads. A single stalled first read rotates to the back. Failed machines retry after 30 seconds, then up to five minutes apart while the page is in use.
+Up to four machines are read at once, separately from local projects. SSH has a four-second connection timeout. Status batches get 12 seconds. An SSH scan gets 60 seconds and shares the folder and entry limits across its roots. The script is capped at 1 MiB. Output is capped at 8 MiB per stream and 2 MiB per project. If a read hits the time or output limit, only complete replies with the matching project index count. An interrupted project keeps its last state. The next batch starts with unfinished reads. Projects that used the whole batch get another turn after healthy reads. Failed machines retry after 30 seconds, then up to five minutes apart while the page is in use.
 
 Local, SSH and linked reads accept up to 2 MiB and 1,000 open chats per project. Linked reads also share an 8 MiB limit per machine. Klingel rejects an oversized list and keeps any previous result. It never silently drops waiting chats from a list.
 

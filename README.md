@@ -211,12 +211,14 @@ Klingel reloads `~/.config/klingel/config.json` when you edit it. Restart after 
 
 - "To review" needs herdr. T3 Code does not report whether you have seen a finished chat, so without herdr finished chats count as quiet.
 - Folder scans find Git repositories. They skip linked worktrees, submodules, hidden folders, system folders and backups. You can import projects outside Git from T3 Code.
+- If a folder check times out during `init`, Klingel compares that path as written. Check the preview for duplicates if you use symlinks.
+- Klingel checks one folder at a time per drive under `/Volumes`, `/mnt`, `/net`, `/media/<user>` and `/run/media/<user>`. Elsewhere, it allows two checks per parent folder. If both get stuck, siblings can look disconnected until one check exits. The overall limit is 16 checks.
 - Recent activity uses Git file dates or the folder date, and T3’s project update time for imported entries.
 - Linked reads need a foreground sign-in. T3 reports whether the computer answers, but cannot tell Klingel if an individual drive on that linked computer is mounted. SSH can check those folders directly.
 - Opening a local folder with `t3 app` needs the T3 Code desktop app and can add the folder to it. Remote folders never go to `t3 app`.
 - The links that open a new draft are not documented by T3 Code and may change.
-- Local reads run three at a time. Up to four remote computers get 12 seconds per batch. An interrupted read keeps its last result or stays marked as checking until its next turn.
-- `list` waits for a remote-only list. A mixed list can show local results while other machines are still checking. Use `--machine` to wait for one. Scripts and `--json` need an approved page for linked data.
+- Local reads run three at a time. Up to four remote computers get 12 seconds per batch. Interrupted reads keep their last result. A project that takes the whole batch gets another turn after its neighbors.
+- `list` shows local results as soon as they are ready. It waits for remote results when you select only remote projects. It asks for T3 sign-in only when every selected project is linked. Use `list --machine <name>` to select one computer. Scripts and `--json` need an approved page for linked data.
 - Windows is not supported.
 
 ## Uninstall
