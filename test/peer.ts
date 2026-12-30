@@ -83,6 +83,7 @@ export async function peer(t: TestContext) {
       assert.equal(form.get('resource'), origin + '/mcp')
       assert.equal(createHash('sha256').update(form.get('code_verifier')!).digest('base64url'), challenge)
       settings.exchanges++
+      if (settings.mode === 'cancel exchange') void session.close()
       return json({ token_type: 'Bearer', access_token: 'invented-grant', expires_in: 2592000, scope: settings.scope })
     }
     if (route === '/oauth/mcp/revoke') {
@@ -170,14 +171,20 @@ export async function peer(t: TestContext) {
   `)
 
   async function login() {
+    let confirmation: Promise<string> | undefined
     const mock = t.mock.method(console, 'error', (text: string) => {
       const link = text.split('\n')[1]
-      if (link?.startsWith(origin + '/oauth/mcp/authorize?')) void fetch(link).then(reply => reply.text())
+      if (link?.startsWith(origin + '/oauth/mcp/authorize?')) {
+        confirmation = fetch(link).then(reply => reply.text()).catch(() => '')
+      }
     })
     try {
       await session.login(port, 'linked')
       return session
-    } finally { mock.mock.restore() }
+    } finally {
+      mock.mock.restore()
+      if (confirmation) assert.match(await confirmation, /Return to .* in your terminal/)
+    }
   }
 
   async function run(args: string[], serving = false, interactive = false) {
@@ -234,5 +241,5 @@ export async function peer(t: TestContext) {
     return { ...await finish(), url: '', stop: finish }
   }
 
-  return { ...local, run, login, links, projects, linked, settings, requests, port }
+  return { ...local, run, login, links, projects, linked, settings, requests, port, session }
 }

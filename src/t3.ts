@@ -36,7 +36,10 @@ export class T3Session {
   current?: T3
 
   async login(port: number | undefined, purpose: 'import' | 'linked') {
-    this.work ??= connectT3(port, purpose, this.abort.signal, () => { this.current = undefined })
+    this.work ??= connectT3(port, purpose, this.abort.signal, () => { this.current = undefined }).catch(error => {
+      this.work = undefined
+      throw error
+    })
     this.current = await this.work
     return this.current
   }

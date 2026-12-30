@@ -6,6 +6,7 @@ import { readJson, SourceError } from './run.ts'
 
 const scope = 'orchestration:read'
 const manual = 'If approval went through, revoke it in T3 Code under Settings > Sharing & access.'
+const cancelled = () => new Error('T3 Code sign-in was cancelled or timed out.')
 const problem = () => new Error('Could not reach the local T3 Code MCP server. Check that T3 Code is running.')
 
 async function localPort(port?: number) {
@@ -123,8 +124,9 @@ async function approval(port: number, signal: AbortSignal) {
     if (!params.has('error') && (!code || !/^[a-zA-Z0-9_-]{1,512}$/.test(code) || params.getAll('code').length !== 1)) {
       return reply(400, 'Invalid code')
     }
+    // Do not tear down the callback socket while the confirmation is still being written.
+    res.once('close', () => complete(params.has('error') ? null : code))
     reply(200, `Return to ${productName} in your terminal. You can close this tab.`)
-    complete(params.has('error') ? null : code)
   })
   const cancel = () => complete(null)
   try {
@@ -150,7 +152,7 @@ async function approval(port: number, signal: AbortSignal) {
     signal.addEventListener('abort', cancel, { once: true })
     console.error(`Open this link on this computer within two minutes. Choose Read only.\n${origin}/oauth/mcp/authorize?${query}`)
     const code = await result
-    if (!code) throw new Error('T3 Code sign-in was cancelled or timed out.')
+    if (!code) throw cancelled()
     return { ...common, grant_type: 'authorization_code', code, code_verifier: verifier }
   } finally {
     signal.removeEventListener('abort', cancel)
@@ -165,6 +167,8 @@ export async function authorize(port: number | undefined, purpose: 'import' | 'l
   console.error(`T3 Code allows 30 days. ${productName} keeps no token on disk and revokes access ${linked ? 'when it exits' : 'after import'}.`)
   const local = await localPort(port)
   const fields = await approval(local, AbortSignal.any([signal, AbortSignal.timeout(120_000)]))
+  if (signal.aborted) throw cancelled()
+  // Once sent, finish the exchange so cancellation can still revoke an issued grant.
   const token = await json(local, '/oauth/mcp/token', form(fields)).catch(() => {
     throw new Error('T3 Code sign-in failed. ' + manual)
   })
@@ -180,6 +184,7 @@ export async function authorize(port: number | undefined, purpose: 'import' | 'l
   }
   if (token.token_type !== 'Bearer' || token.scope !== scope || signal.aborted) {
     await revoke()
+    if (signal.aborted) throw cancelled()
     throw new Error('This sign-in did not grant just read access. Sign in again and select Read only.')
   }
   return {

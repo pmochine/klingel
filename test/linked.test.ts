@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, unlinkSync } from 'node:fs'
+import { Server, ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -102,6 +103,48 @@ test('Restart asks for a fresh grant without holding up local folders, and cance
     assert.equal(settings.exchanges, i)
     assert.equal(settings.revoked, i)
   }
+})
+
+test('The approval tab receives its confirmation even when the last write is delayed', async t => {
+  const { login } = await peer(t)
+  const end = ServerResponse.prototype.end
+  t.mock.method(ServerResponse.prototype, 'end', function (this: ServerResponse, ...args: Parameters<typeof end>) {
+    if (!this.req.url?.startsWith('/callback?')) return end.apply(this, args)
+    setImmediate(() => end.apply(this, args))
+    return this
+  })
+  await login()
+})
+
+test('A declined sign-in can be retried on the same session and closed once', async t => {
+  const { login, settings, session, port } = await peer(t)
+  settings.mode = 'deny'
+  await assert.rejects(login(), /cancelled/)
+  settings.mode = 'online'
+  await login()
+  assert.equal(settings.signed, 2)
+  await Promise.all([session.login(port, 'linked'), session.close()])
+  assert.equal(session.current, undefined)
+  assert.equal(settings.revoked, 1)
+})
+
+test('Cancellation before exchange requests no grant', async t => {
+  const { login, session, settings } = await peer(t)
+  const close = Server.prototype.close
+  t.mock.method(Server.prototype, 'close', function (this: Server, ...args: Parameters<typeof close>) {
+    void session.close()
+    return close.apply(this, args)
+  }, { times: 1 })
+  await assert.rejects(login(), /cancelled/)
+  assert.equal(settings.exchanges, 0)
+})
+
+test('Cancellation during exchange revokes the grant and reports cancellation', async t => {
+  const { login, settings } = await peer(t)
+  settings.mode = 'cancel exchange'
+  await assert.rejects(login(), /cancelled/)
+  assert.equal(settings.exchanges, 1)
+  assert.equal(settings.revoked, 1)
 })
 
 test('Declined, overbroad or broken sign-ins never import data or save credentials', async t => {
