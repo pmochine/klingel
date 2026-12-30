@@ -64,6 +64,7 @@
   "openChats": "conversas abertas no T3",
   "noChats": "Nenhuma conversa aberta no T3",
   "answered": "Tudo respondido",
+  "allHidden": "Todos os projetos estão ocultos. Escolha quais mostrar.",
   "noProjects": "Ainda não há projetos",
   "noMatches": "Nenhum projeto encontrado.",
   "setup": "Ainda não há projetos. Execute este comando no terminal e volte aqui.",

@@ -64,6 +64,7 @@
   "openChats": "T3’te açık sohbetler",
   "noChats": "T3’te açık sohbet yok",
   "answered": "Hepsi yanıtlandı",
+  "allHidden": "Tüm projeler gizli. Görmek istediklerinizi seçin.",
   "noProjects": "Henüz proje yok",
   "noMatches": "Eşleşen proje yok.",
   "setup": "Henüz proje yok. Terminalde şu komutu çalıştır, sonra buraya dön.",

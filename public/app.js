@@ -24,6 +24,7 @@ const product = document.querySelector('h1')?.textContent ?? ''
 const groups = element('groups')
 const notice = element('notice')
 const reset = element('reset')
+const restore = element('manage-empty')
 // WebKit on macOS can skip controls without an explicit tab stop.
 for (const control of document.querySelectorAll('button, select, input[type=checkbox]')) control.setAttribute('tabindex', '0')
 
@@ -471,6 +472,7 @@ function render() {
     filter.disabled = true
     element('empty').hidden = false
     element('setup').hidden = true
+    restore.hidden = true
     element('message').textContent = t(denied ? 'denied' : 'noDataYet')
     reset.hidden = false
     reset.textContent = t('retry')
@@ -501,8 +503,10 @@ function render() {
     if (visible.length || !filtered) sections.push(groupSection(group.name, visible, filtered))
   }
   groups.replaceChildren(...sections)
-  element('empty').hidden = sections.length > 0
-  element('message').textContent = t(filtered ? 'noMatches' : 'setup')
+  const canRestore = !filtered && !projects.length && data.canEdit && !data.setup
+  restore.hidden = !canRestore
+  element('empty').hidden = sections.length > 0 && !canRestore
+  element('message').textContent = t(filtered ? 'noMatches' : canRestore ? 'allHidden' : 'setup')
   element('setup').hidden = filtered || !data.setup
   element('command').textContent = data.setup ?? ''
   reset.hidden = !filtered
@@ -527,10 +531,11 @@ narrow.addEventListener('change', () => render())
 const settingsButton = element('settings-button')
 settingsButton.addEventListener('click', () => present(settings, settingsButton))
 const names = setupNames({ element, product, present, dismiss, changed })
-const manage = element('manage')
-manage.addEventListener('click', () => {
-  if (data?.canEdit) void names.open(manage, data.demo)
-})
+for (const button of [element('manage'), restore]) {
+  button.addEventListener('click', () => {
+    if (data?.canEdit) void names.open(button, data.demo)
+  })
+}
 search.addEventListener('input', () => { temporary.clear(); if (data) render() })
 filter.addEventListener('click', () => { needsOnly = !needsOnly; temporary.clear(); render() })
 reset.addEventListener('click', () => {
@@ -594,7 +599,8 @@ window.addEventListener('popstate', event => {
     names.closed(modal)
     if (modal === dialog) selected = ''
     // A refresh may have replaced the button that opened the dialog.
-    if (from.isConnected) from.focus({ preventScroll: true })
+    if (from === restore && restore.hidden) settingsButton.focus({ preventScroll: true })
+    else if (from.isConnected) from.focus({ preventScroll: true })
     else if (from.dataset.key) restoreFocus(from.dataset.key)
   }
 })

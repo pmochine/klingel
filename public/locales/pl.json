@@ -64,6 +64,7 @@
   "openChats": "otwarte czaty w T3",
   "noChats": "Brak otwartych czatów w T3",
   "answered": "Nikt nie czeka",
+  "allHidden": "Wszystkie projekty są ukryte. Wybierz, które pokazać.",
   "noProjects": "Nie ma jeszcze projektów",
   "noMatches": "Brak pasujących projektów.",
   "setup": "Nie ma jeszcze projektów. Uruchom to polecenie w terminalu i wróć tutaj.",

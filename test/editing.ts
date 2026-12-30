@@ -113,6 +113,28 @@ export async function editByTouch(page: Page, origin: string) {
   assert.equal(await page.locator('#chats .title').first().textContent(), 'Pick the export format')
   assert.equal(posts.length, 6)
   assert.ok(!JSON.stringify(await page.evaluate(() => localStorage)).includes(long))
+
+  // Hiding the entire list must not strand someone at the initial setup instructions.
+  await page.locator('#chooser .close').tap()
+  await page.locator('#view-waiting').tap()
+  await page.locator('#settings-button').tap()
+  await manage.tap()
+  for (let i = 0; i < 4; i++) {
+    await page.locator('.group-name:not([data-hidden])').first().tap()
+    await page.locator('#visibility').tap()
+    await save()
+  }
+  await page.reload()
+  await page.locator('#manage-empty').waitFor()
+  assert.equal(await page.locator('#command').isVisible(), false)
+  await page.locator('#manage-empty').tap()
+  await group('Studio').tap()
+  await page.locator('#visibility').tap()
+  await save()
+  await page.locator('#names .close').tap()
+  await page.locator('.lane-row').waitFor()
+  assert.equal(await page.locator('.lane-row .name').textContent(), 'Studio')
+  assert.equal(await page.locator('#manage-empty').isVisible(), false)
 }
 
 export async function editByKeyboard(page: Page, origin: string) {

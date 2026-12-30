@@ -189,10 +189,12 @@ export async function serve({ live, port, demo = false, log = logger(), open }: 
         if (request.headers['sec-fetch-site'] === 'cross-site') return send(403, 'Access denied')
         const data = await overview.get()
         const canEdit = mayEdit(request, state, demo)
+        const anyVisible = data.groups.some(group => group.projects.length)
+        const canRestore = canEdit && settings.groups.some(group => group.hidden || group.projects.length)
         const snapshot: Snapshot = {
           ...data, demo, canEdit, editRevision: canEdit ? revision(settings) : undefined,
           herdr: settings.herdr === true, configError,
-          setup: data.groups.some(group => group.projects.length) ? null : initCommand,
+          setup: anyVisible || canRestore ? null : initCommand,
         }
         return send(200, JSON.stringify(snapshot), 'application/json; charset=utf-8')
       }

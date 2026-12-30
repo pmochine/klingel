@@ -64,6 +64,7 @@
   "openChats": "T3 中打开的对话",
   "noChats": "T3 中没有打开的对话",
   "answered": "已全部回复",
+  "allHidden": "所有项目均已隐藏。请选择要显示的项目。",
   "noProjects": "暂无项目",
   "noMatches": "没有匹配的项目。",
   "setup": "暂无项目。请在终端运行以下命令，然后返回这里。",

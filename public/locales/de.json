@@ -64,6 +64,7 @@
   "openChats": "Offene Chats in T3",
   "noChats": "Keine offenen Chats in T3",
   "answered": "Alles beantwortet",
+  "allHidden": "Alle Projekte sind ausgeblendet. Wähle aus, welche du sehen möchtest.",
   "noProjects": "Noch keine Projekte",
   "noMatches": "Keine passenden Projekte.",
   "setup": "Noch keine Projekte. Führe diesen Befehl im Terminal aus und komm dann zurück.",

@@ -161,7 +161,7 @@ header { gap: .5rem; padding: 0 .625rem }
 h1 { font-weight: 600 }
 #total, .amount, .vacant, time, .count, #notice, #empty { color: var(--muted) }
 #total, #notice { font-size: .75rem }
-#attention, .search, #reset {
+#attention, .search, #reset, #manage-empty {
   border: 1px solid var(--line);
   border-radius: .5rem;
   background: var(--control);
@@ -299,7 +299,9 @@ time:empty { display: none }
 .chat-line .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .chat-line[data-state=quiet] .title { color: color-mix(in srgb, var(--ink) 75%, transparent) }
 #empty { text-align: center; padding: 2.5rem 0 }
-#reset { margin-top: 1rem }
+#reset, #manage-empty { margin-top: 1rem }
+#manage-empty { color: var(--ink) }
+#manage-empty:hover { background: var(--hover) }
 dialog {
   max-width: min(26rem, calc(100% - 2rem));
   width: 100%;

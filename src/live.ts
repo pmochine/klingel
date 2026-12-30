@@ -19,7 +19,7 @@ export interface Snapshot extends Overview {
   editRevision?: string
   herdr: boolean
   configError: boolean
-  /** Command to show while there are no projects. */
+  /** Setup hint when there are no projects to show or restore. */
   setup: string | null
 }
 

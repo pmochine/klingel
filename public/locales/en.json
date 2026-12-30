@@ -64,6 +64,7 @@
   "openChats": "open chats in T3",
   "noChats": "No open chats in T3",
   "answered": "all answered",
+  "allHidden": "All projects are hidden. Choose which ones to show.",
   "noProjects": "No projects yet",
   "noMatches": "No matching projects.",
   "setup": "No projects yet. Run this in a terminal, then come back:",

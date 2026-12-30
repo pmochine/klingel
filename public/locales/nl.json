@@ -64,6 +64,7 @@
   "openChats": "open chats in T3",
   "noChats": "Geen open chats in T3",
   "answered": "Alles beantwoord",
+  "allHidden": "Alle projecten zijn verborgen. Kies welke je wilt zien.",
   "noProjects": "Nog geen projecten",
   "noMatches": "Geen projecten gevonden.",
   "setup": "Nog geen projecten. Voer deze opdracht uit in een terminal en kom dan terug.",
