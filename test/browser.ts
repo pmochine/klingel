@@ -6,6 +6,7 @@ import { demo } from '../src/demo.ts'
 import { fixed } from '../src/live.ts'
 import { serve } from '../src/server.ts'
 import { example } from './example.ts'
+import { checkThemes } from './preferences.ts'
 
 // Chromium and WebKit, phone and desktop, light and dark. Invented data only.
 const useWebKit = process.argv.includes('--webkit')
@@ -260,6 +261,12 @@ async function checkUpdates(browser: Browser) {
 const browser = await (useWebKit ? webkit : chromium).launch()
 try {
   await checkUpdates(browser)
+  const errors: string[] = []
+  const target = addressOf(demoServer)
+  const preferences = await context(browser, target, { viewport: { width: 390, height: 844 } }, errors)
+  await checkThemes(preferences.page, target)
+  await preferences.created.close()
+  assert.deepEqual(errors, [])
   for (const width of [390, 1440]) {
     for (const theme of ['light', 'dark'] as const) await inspect(browser, width, theme)
   }

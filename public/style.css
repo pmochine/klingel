@@ -1,6 +1,6 @@
 /* Calm list layout with state dots. Follows the system theme. */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --paper: #fafafa;
   --surface: #fff;
   --ink: #18181b;
@@ -22,21 +22,115 @@
   color: var(--ink);
   -webkit-text-size-adjust: 100%;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #000;
-    --surface: #121212;
-    --ink: #f1f3f7;
-    --muted: #a3a3a3;
-    --line: rgb(255 255 255 / 8%);
-    --hover: rgb(255 255 255 / 8%);
-    --control: #0a0a0a;
-    --ring: oklch(.571 .21 264);
-    --needs: #f2545b;
-    --working: #d97757;
-    --done: #62b371;
-    --failed: #f87171;
-  }
+:root[data-scheme=dark] {
+  color-scheme: dark;
+  --paper: #000000;
+  --surface: #121212;
+  --ink: #f1f3f7;
+  --muted: #a3a3a3;
+  --line: rgb(255 255 255 / 8%);
+  --hover: rgb(255 255 255 / 8%);
+  --control: #0a0a0a;
+  --ring: oklch(.571 .21 264);
+  --needs: #f2545b;
+  --working: #d97757;
+  --done: #62b371;
+  --failed: #f87171;
+}
+/* A shared set of state colors keeps the dots familiar on tinted paper. */
+:root[data-palette]:not([data-palette=original]) {
+  --needs: #963237;
+  --working: #873e1e;
+  --done: #206039;
+  --failed: #a1202d;
+}
+:root[data-palette]:not([data-palette=original])[data-scheme=dark] {
+  --needs: #ff9097;
+  --working: #ffae83;
+  --done: #88d9a1;
+  --failed: #ff9097;
+}
+:root[data-palette=door] {
+  --paper: #edf5f4;
+  --surface: #fbfefd;
+  --ink: #14373e;
+  --muted: #405f65;
+  --line: #c4d9d8;
+  --hover: #d3e7e5;
+  --control: #e2eeed;
+  --ring: #1f5560;
+  --selected: #fce9b8;
+}
+:root[data-palette=door][data-scheme=dark] {
+  --paper: #0c2026;
+  --surface: #142e35;
+  --ink: #eef9f8;
+  --muted: #acc9cb;
+  --line: #28515a;
+  --hover: #1b3d45;
+  --control: #11292f;
+  --ring: #f0b43c;
+  --selected: #40361f;
+}
+:root[data-palette=plum] {
+  --paper: #faf5fa;
+  --surface: #fffcff;
+  --ink: #352335;
+  --muted: #685269;
+  --line: #e3d6e5;
+  --hover: #eedff0;
+  --control: #f4eaf5;
+  --ring: #854d89;
+}
+:root[data-palette=plum][data-scheme=dark] {
+  --paper: #211823;
+  --surface: #2f2232;
+  --ink: #f7edf8;
+  --muted: #d1bcd5;
+  --line: #513950;
+  --hover: #453047;
+  --control: #291d2c;
+  --ring: #de9de5;
+}
+:root[data-palette=sand] {
+  --paper: #faf6ef;
+  --surface: #fffdf8;
+  --ink: #3a3023;
+  --muted: #645742;
+  --line: #e4d8c6;
+  --hover: #f2e3ca;
+  --control: #f5eee2;
+  --ring: #855117;
+}
+:root[data-palette=sand][data-scheme=dark] {
+  --paper: #211d18;
+  --surface: #2e2820;
+  --ink: #faf3e6;
+  --muted: #d0c1a8;
+  --line: #514431;
+  --hover: #433725;
+  --control: #27221c;
+  --ring: #efbf7b;
+}
+:root[data-palette=forest] {
+  --paper: #f2f7f0;
+  --surface: #fcfffa;
+  --ink: #203728;
+  --muted: #49604d;
+  --line: #ccddcc;
+  --hover: #dcebd9;
+  --control: #e8f0e5;
+  --ring: #286245;
+}
+:root[data-palette=forest][data-scheme=dark] {
+  --paper: #121f19;
+  --surface: #1a2c22;
+  --ink: #eaf6eb;
+  --muted: #b6ceb9;
+  --line: #324e3b;
+  --hover: #263d2e;
+  --control: #17271d;
+  --ring: #87c99c;
 }
 @media (pointer: coarse) { :root { --touch: 44px } }
 
@@ -48,7 +142,7 @@ body {
   padding: calc(1rem + env(safe-area-inset-top)) max(var(--gutter), env(safe-area-inset-right))
     calc(3rem + env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left));
 }
-button, input, a { color: inherit; font: inherit }
+button, input, select, a { color: inherit; font: inherit }
 a { text-decoration: none }
 button { background: none; border: none; padding: 0; text-align: inherit }
 button, summary, a { cursor: pointer; touch-action: manipulation }
@@ -169,7 +263,7 @@ time:empty { display: none }
 .item:focus-within:has(.actions) :is(.row time, .row .state) { visibility: hidden }
 #views { display: flex; border: 1px solid var(--line); border-radius: .5rem; background: var(--control) }
 #views button { min-width: var(--touch); text-align: center; padding: 0 .75rem; border-radius: .5rem; color: var(--muted); font-size: .8125rem; font-weight: 500; white-space: nowrap }
-#views button[aria-pressed=true] { background: var(--hover); color: var(--ink) }
+#views button[aria-pressed=true] { background: var(--selected, var(--hover)); color: var(--ink) }
 #groups.waiting { grid-template-columns: 15rem minmax(0, 1fr); gap: 0 }
 .waiting nav { border-right: 1px solid var(--line); padding-right: .75rem }
 .lane { border-top: 1px solid var(--line); padding: .5rem 0 }
@@ -179,12 +273,13 @@ time:empty { display: none }
 .lane h2[data-state=working] { color: var(--working) }
 .lane h2[data-state=to_review] { color: var(--done) }
 .lane h2 .amount { color: inherit; opacity: .7; font-weight: 400 }
+:root:not([data-palette=original]) .lane h2 .amount { opacity: 1 }
 .lane-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: .625rem; width: 100%; padding: .3125rem .625rem; border-radius: .5rem }
 .lane-row[data-state=quiet] .name { font-weight: 400; color: color-mix(in srgb, var(--ink) 75%, transparent) }
 .lane-row[data-state=needs_input] .name { color: var(--needs) }
 .lane-row[data-state=working] .name { color: var(--working) }
 .lane-row[data-state=to_review] .name { color: var(--done) }
-.lane-row[aria-expanded=true] { background: var(--hover) }
+.lane-row[aria-expanded=true] { background: var(--selected, var(--hover)) }
 .detail { grid-column: 2 / -1; font-size: .75rem; color: var(--muted) }
 .detail-pane { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 1rem; align-items: start; padding-left: .75rem }
 .detail-pane h2 { color: var(--muted); font-size: .75rem; padding: 0 .625rem .375rem }
@@ -208,8 +303,20 @@ dialog {
 dialog::backdrop { background: rgb(0 0 0 / 50%) }
 .heading { justify-content: space-between; gap: 1rem; padding-left: .625rem }
 .heading h2 { font-weight: 600 }
-.close { display: grid; place-items: center; min-width: var(--touch); border-radius: .5rem; color: var(--muted) }
+.close, #settings-button { display: grid; place-items: center; min-width: var(--touch); border-radius: .5rem; color: var(--muted) }
 .close svg { width: 1rem; height: 1rem }
+#settings-button { margin-inline-start: -.375rem }
+#settings-button svg { stroke-width: 1.75 }
+#settings label { display: grid; grid-template-columns: 2fr 3fr; align-items: center; gap: .75rem; padding: .375rem .625rem }
+#settings select {
+  min-width: 0;
+  min-height: var(--touch);
+  padding: 0 .5rem;
+  background-color: var(--control);
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  cursor: pointer;
+}
 #chats p, .dialog-note { color: var(--muted); padding: .25rem .625rem }
 .chat { display: grid; grid-template-columns: 1fr auto; gap: .125rem .75rem; padding: .5rem .625rem; border-radius: .5rem }
 .chat .title {
@@ -248,6 +355,7 @@ dialog::backdrop { background: rgb(0 0 0 / 50%) }
 footer { margin-top: 3rem; text-align: center; font-size: .6875rem; color: var(--muted) }
 
 @media (hover: hover) {
+  #settings-button:hover { color: var(--ink); background: var(--hover) }
   .item:hover .row, .lane-row:hover, .chat-line[href]:hover, .chat[href]:hover, summary:hover, .close:hover, .choice:hover, .quick:hover, #attention:enabled:hover, #reset:hover { background: var(--hover) }
   summary:hover, .choice:hover, .quick:hover, #attention:enabled:hover { color: var(--ink) }
   .item:hover .actions { opacity: 1; pointer-events: auto }
@@ -260,7 +368,7 @@ footer { margin-top: 3rem; text-align: center; font-size: .6875rem; color: var(-
   body { font-size: .9375rem }
   header { flex-wrap: wrap; padding: 0 .25rem }
   h1 { font-size: 1.0625rem }
-  h2, .search input { font-size: 1rem }
+  h2, .search input, #settings select { font-size: 1rem }
   .search { order: 3; width: 100% }
   #groups { grid-template-columns: minmax(0, 1fr); gap: .75rem; margin-top: .75rem }
   #groups.waiting { grid-template-columns: minmax(0, 1fr) }

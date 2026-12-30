@@ -17,6 +17,7 @@ const search = /** @type {HTMLInputElement} */ (element('search'))
 const filter = /** @type {HTMLButtonElement} */ (element('attention'))
 const dialog = /** @type {HTMLDialogElement} */ (element('chooser'))
 const demoDialog = /** @type {HTMLDialogElement} */ (element('demo-chat'))
+const settings = /** @type {HTMLDialogElement} */ (element('settings'))
 const product = document.querySelector('h1')?.textContent ?? ''
 const groups = element('groups')
 const notice = element('notice')
@@ -532,6 +533,7 @@ for (const name of /** @type {const} */ (['waiting', 'all'])) {
   })
 }
 narrow.addEventListener('change', () => render())
+element('settings-button').addEventListener('click', () => settings.showModal())
 search.addEventListener('input', () => { temporary.clear(); if (data) render() })
 filter.addEventListener('click', () => { needsOnly = !needsOnly; temporary.clear(); render() })
 reset.addEventListener('click', () => {
@@ -542,14 +544,14 @@ reset.addEventListener('click', () => {
   search.focus()
 })
 document.addEventListener('keydown', event => {
-  if (dialog.open || demoDialog.open || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return
+  if (dialog.open || demoDialog.open || settings.open || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return
   if (event.key === '/' && document.activeElement !== search) {
     event.preventDefault()
     search.focus()
     search.select()
   }
 })
-for (const modal of [dialog, demoDialog]) {
+for (const modal of [dialog, demoDialog, settings]) {
   modal.querySelector('.close')?.addEventListener('click', () => modal.close())
   modal.addEventListener('click', event => {
     if (event.target === modal) modal.close()
