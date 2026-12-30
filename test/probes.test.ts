@@ -76,3 +76,20 @@ test('Concurrent checks on one stalled volume leave other drives available', asy
   assert.deepEqual(other, [false, true])
   assert.equal(hung.length, 1)
 })
+
+test('A stalled share at a custom path cannot take every probe slot', async t => {
+  const hung: EventEmitter[] = []
+  probes(t, (child, _, path) => {
+    if (path.startsWith('/data/Archive/Print')) hung.push(child)
+    else child.emit('close', 0)
+  })
+  const waiting = Array.from({ length: 20 }, (_, i) => folderAvailable('/data/Archive/Print' + i))
+  await Promise.resolve()
+  t.mock.timers.tick(2_000)
+  assert.ok((await Promise.all(waiting)).every(value => !value))
+  assert.equal(await folderAvailable('/data/Studio/Photos'), true)
+  assert.ok(hung.length <= 2)
+  hung.pop()!.emit('close', 1)
+  assert.equal(await folderAvailable('/data/Archive/Book'), true)
+  for (const child of hung) child.emit('close', 1)
+})

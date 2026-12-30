@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
+import { dirname } from 'node:path'
 import { SourceError } from './run.ts'
 
 // Check a shared mount once per refresh. An unavailable mount should cost
@@ -25,13 +26,24 @@ export function checkMounted(available: typeof folderAvailable) {
 const running = new Map<string, { path: string, result: Promise<boolean>, stalled: boolean }>()
 
 export function folderAvailable(path: string): Promise<boolean> {
-  const mount = mountPoint(path) ?? path
+  const known = mountPoint(path)
+  const mount = known ?? path
   const prior = running.get(mount)
   if (prior) {
     // Even simultaneous clicks on different folders can pin only one probe
     // on a shared drive. A missing folder says nothing about its siblings.
     if (prior.path === path || prior.stalled) return prior.result
     return prior.result.then(() => folderAvailable(path))
+  }
+  if (!known) {
+    // A custom share can contain many projects. Allow a second probe so one
+    // stuck folder alone cannot suppress a healthy sibling.
+    const parent = dirname(path)
+    const siblings = [...running.values()].filter(item => dirname(item.path) === parent)
+    if (siblings.length >= 2) {
+      const active = siblings.find(item => !item.stalled)
+      return active ? active.result.then(() => folderAvailable(path)) : Promise.resolve(false)
+    }
   }
   if (running.size >= 16) return Promise.resolve(false)
   let resolve!: (online: boolean) => void
