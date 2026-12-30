@@ -35,7 +35,8 @@ export function names(settings: Settings, token: string) {
       ...display(groupId(g), group),
       projects: indexed(group.projects).map(({ entry: project, index: p }) => ({
         ...display(projectId(g, p), project),
-        viewId: group.hidden || project.hidden ? undefined : viewId(projectPath(project.path)),
+        ...(settings.machines?.length && { machine: project.machine ?? null }),
+        viewId: group.hidden || project.hidden ? undefined : viewId(projectPath(project.path, project.machine), project.machine),
       })),
     })),
   }

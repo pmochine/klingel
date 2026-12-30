@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
-import { label, readSettings, type GroupEntry, type ProjectEntry, type Settings } from './config.ts'
+import { fold, label, machineFor, readSettings, type GroupEntry, type ProjectEntry, type Settings } from './config.ts'
 import { saveSettings } from './init.ts'
 import { configPath } from './meta.ts'
 
@@ -11,10 +11,8 @@ interface Match {
   project?: ProjectEntry
 }
 
-const fold = (text: string) => text.normalize('NFC').toLowerCase()
-
 function describe({ group, project }: Match) {
-  return project ? `${group.name}/${project.name} (${project.path})` : `group "${group.name}"`
+  return project ? `${group.name}/${project.name} (${project.path}, --machine ${project.machine ?? 'local'})` : `group "${group.name}"`
 }
 
 function unique(matches: Match[], name: string) {
@@ -24,11 +22,14 @@ function unique(matches: Match[], name: string) {
 }
 
 // Use the raw entries, including hidden ones. Never infer a project from its group alone.
-function lookup(groups: GroupEntry[], name: string, action: Action, groupOnly: boolean) {
+function lookup(settings: Settings, name: string, action: Action, groupOnly: boolean, machine?: string) {
   const entries: Match[] = []
-  for (const group of groups) {
-    if (groupOnly || action === 'hide' || action === 'show') entries.push({ group })
-    if (!groupOnly) for (const project of group.projects) entries.push({ group, project })
+  const filter = machine === undefined ? undefined : machineFor(settings, machine)?.name
+  for (const group of settings.groups) {
+    if (machine === undefined && (groupOnly || action === 'hide' || action === 'show')) entries.push({ group })
+    if (!groupOnly) for (const project of group.projects) {
+      if (machine === undefined || project.machine === filter) entries.push({ group, project })
+    }
   }
   const query = fold(name)
   const exact = entries.filter(({ group, project }) => fold((project ?? group).name) === query
@@ -82,13 +83,13 @@ export function updateEntry(settings: Settings, match: Match, changes: Changes) 
   if (changes.hidden === false) delete entry.hidden
 }
 
-export function change(action: Action, name: string, next = '', groupOnly = false, file = configPath) {
+export function change(action: Action, name: string, next = '', groupOnly = false, file = configPath, machine?: string) {
   if (!label(name) || ((action === 'rename' || action === 'move') && !label(next))) {
     throw new Error('Use a non-empty name without control characters.')
   }
   const { settings, raw } = readSettings(file)
   const { groups } = settings
-  const match = lookup(groups, name, action, groupOnly)
+  const match = lookup(settings, name, action, groupOnly, machine)
   const { group, project } = match
   const entry = project ?? group
   let message: string

@@ -3,6 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import type { Group, Project } from './config.ts'
 import { matches, readSession, type Workspace } from './herdr.ts'
 import type { Target } from './open.ts'
+import { projectKey } from './paths.ts'
 import { SourceError, type Problem } from './run.ts'
 import { priority, type State } from './state.ts'
 import { readThreads, type Thread, type ThreadList } from './threads.ts'
@@ -17,6 +18,7 @@ interface SourceStatus {
 export interface ProjectView {
   id: string
   name: string
+  machine?: string
   state: State
   updatedAt: string | null
   threads: Thread[]
@@ -72,13 +74,13 @@ async function update<T>(samples: Map<string, Sample<T>>, read: (key: string) =>
   await Promise.all([worker(), worker(), worker()])
 }
 
-export const projectId = (path: string) => hash('sha256', path).slice(0, 20)
+export const projectId = (path: string, machine?: string) => hash('sha256', projectKey(path, machine)).slice(0, 20)
 
 export function createOverview(groups: Group[], sources = { readThreads, readSession }, now = Date.now) {
   const threads = new Map<string, Sample<ThreadList>>()
   const sessions = new Map<string, Sample<Workspace[]>>()
   for (const project of groups.flatMap(group => group.projects)) {
-    threads.set(project.path, {})
+    if (!project.machine) threads.set(project.path, {})
     if (project.session) sessions.set(project.session, {})
   }
 
@@ -89,21 +91,22 @@ export function createOverview(groups: Group[], sources = { readThreads, readSes
   }
 
   function projectView(project: Project, time: number): ProjectView {
-    const sample = threads.get(project.path)!
+    const sample = threads.get(project.path) ?? {}
     const session = project.session ? sessions.get(project.session) : undefined
     const workspaces = session?.value?.filter(ws => matches(project, ws))
     const updating = !!pending && time - started! < 10_000
     const states: State[] = [sample.value?.state ?? null]
     if (session) states.push(...(workspaces ? workspaces.map(ws => ws.state) : [null]))
     return {
-      id: projectId(project.path),
+      id: projectId(project.path, project.machine?.name),
+      ...(project.machine && { machine: project.machine.name }),
       name: project.name,
       state: priority(states),
       updatedAt: sample.value?.updatedAt ?? null,
       threads: sample.value?.threads ?? [],
       inHerdr: workspaces ? workspaces.length > 0 : null,
       opens: project.opens,
-      draft: draftLink(sample.value?.project ?? project.t3),
+      draft: project.machine ? null : draftLink(sample.value?.project ?? project.t3),
       t3: sourceStatus(sample, time, updating),
       herdr: session ? sourceStatus(session, time, updating) : null,
     }
@@ -144,7 +147,7 @@ export function createOverview(groups: Group[], sources = { readThreads, readSes
 
   /** Only visible projects can be opened. */
   function locate(id: string): Target | null {
-    const project = groups.flatMap(group => group.projects).find(item => projectId(item.path) === id)
+    const project = groups.flatMap(group => group.projects).find(item => !item.machine && projectId(item.path) === id)
     if (!project) return null
     const { path, session } = project
     const workspace = session && sessions.get(session)?.value?.find(ws => matches(project, ws))?.id

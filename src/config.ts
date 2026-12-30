@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
+import { isIP } from 'node:net'
 import { isAbsolute } from 'node:path'
 import { configPath, defaultPort } from './meta.ts'
-import { projectPath } from './paths.ts'
+import { projectKey, projectPath } from './paths.ts'
 import { validSession } from './run.ts'
 
 interface Entry {
@@ -13,7 +14,15 @@ interface Entry {
   open?: 't3' | 'herdr'
 }
 
+export interface Machine {
+  name: string
+  host: string
+  /** Optional T3 environment ID when no chat on this machine has supplied one. */
+  environment?: string
+}
+
 export interface ProjectEntry extends Entry {
+  machine?: string
   path: string
   workspace?: string
   /** T3 project id, so that a phone can open a project that has no chat yet. */
@@ -32,11 +41,13 @@ export interface Settings {
   cmux?: boolean
   hosts?: string[]
   allowedLogins?: string[]
+  machines?: Machine[]
   groups: GroupEntry[]
 }
 
 export interface Project {
   name: string
+  machine?: Machine
   path: string
   session?: string
   workspace?: string
@@ -80,6 +91,25 @@ function host(value: unknown) {
     && (port === undefined || (/^[1-9]\d{0,4}$/.test(port) && Number(port) <= 65535))
 }
 
+// Only a single SSH destination. Ports, keys, jump hosts and other options belong in SSH config.
+export function sshHost(value: unknown): value is string {
+  if (!label(value) || value.length > 255) return false
+  const parts = value.split('@')
+  if (parts.length > 2 || (parts.length === 2 && !/^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.test(parts[0]!))) return false
+  const host = parts.at(-1)!
+  return /^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.test(host) || (/^[a-fA-F0-9:.]+$/.test(host) && isIP(host) === 6)
+}
+
+export const fold = (text: string) => text.normalize('NFC').toLowerCase()
+
+/** The reserved CLI selector "local" means the computer running this process. */
+export function machineFor(settings: Settings, name: string): Machine | undefined {
+  if (fold(name) === 'local') return undefined
+  const machine = settings.machines?.find(item => fold(item.name) === fold(name))
+  if (!machine) throw new Error(`Unknown machine "${name}". Add it to the machines list in the configuration.`)
+  return machine
+}
+
 function validate(value: unknown): asserts value is Settings {
   require_(record(value) && Array.isArray(value.groups), 'the file needs a "groups" list')
   const port = value.port === undefined ? defaultPort : value.port
@@ -89,6 +119,22 @@ function validate(value: unknown): asserts value is Settings {
   require_(value.hosts === undefined || (Array.isArray(value.hosts) && value.hosts.every(host)), 'hosts must list host names, optionally with a port')
   require_(value.allowedLogins === undefined || (Array.isArray(value.allowedLogins)
     && value.allowedLogins.every(login => label(login) && !/[,\s]/.test(login))), 'allowedLogins must list single logins')
+  const machines = new Set<string>()
+  if (value.machines !== undefined) {
+    require_(Array.isArray(value.machines), 'machines must be a list')
+    const used = new Set(['local'])
+    value.machines.forEach((machine: unknown, i) => {
+      const where = `machines[${i}]`
+      require_(record(machine) && label(machine.name) && machine.name.length <= 120
+        && machine.name === machine.name.trim() && !/\p{Bidi_Control}/u.test(machine.name), where + '.name is invalid')
+      require_(!used.has(fold(machine.name)), where + '.name must be unique and cannot be "local"')
+      used.add(fold(machine.name))
+      require_(sshHost(machine.host), where + '.host must be an SSH host or alias')
+      require_(machine.environment === undefined || (typeof machine.environment === 'string'
+        && /^[\w:-][\w.:-]{0,255}$/.test(machine.environment)), where + '.environment is not a T3 environment id')
+      machines.add(machine.name)
+    })
+  }
   const names = new Set<string>()
   value.groups.forEach((group: unknown, g) => {
     const where = `groups[${g}]`
@@ -101,6 +147,10 @@ function validate(value: unknown): asserts value is Settings {
       const at = `${where}.projects[${p}]`
       entry(project, at)
       require_(label(project.path) && (isAbsolute(project.path) || project.path.startsWith('~/')), at + '.path must be absolute or start with ~/')
+      if (project.machine !== undefined) {
+        require_(typeof project.machine === 'string' && machines.has(project.machine), at + '.machine must name a configured machine')
+        require_(!project.path.split('/').includes('..') && project.path.length <= 4096, at + '.path is not a valid remote path')
+      }
       require_(project.workspace === undefined || label(project.workspace), at + '.workspace must be a non-empty string')
       require_(project.t3 === undefined || (typeof project.t3 === 'string' && /^[\w:-]+$/.test(project.t3)), at + '.t3 is not a project id')
     })
@@ -141,19 +191,23 @@ export function ordered<T extends { order?: number }>(entries: T[]) {
 /** The visible projects. A hidden entry also blocks every other entry with the same folder. */
 export function catalog(settings: Settings): Group[] {
   const herdr = settings.herdr === true
+  const machines = new Map(settings.machines?.map(machine => [machine.name, machine]))
   const blocked = new Set<string>()
   const groups = ordered(settings.groups).map(group => ({
     name: group.name,
     hidden: group.hidden === true,
     projects: ordered(group.projects).map((project): Project => {
-      const path = projectPath(project.path)
-      if (group.hidden || project.hidden) blocked.add(path)
+      const machine = project.machine === undefined ? undefined : machines.get(project.machine)
+      if (project.machine !== undefined && !machine) throw new ConfigError('Unknown project machine')
+      const path = projectPath(project.path, project.machine)
+      if (group.hidden || project.hidden) blocked.add(projectKey(path, project.machine))
+      const localSession = herdr && !machine
       return {
-        name: project.name, path,
-        session: herdr ? project.session ?? group.session : undefined,
-        workspace: herdr ? project.workspace : undefined,
+        name: project.name, path, ...(machine && { machine }),
+        session: localSession ? project.session ?? group.session : undefined,
+        workspace: localSession ? project.workspace : undefined,
         ...(project.t3 && { t3: project.t3 }),
-        opens: herdr ? project.open ?? group.open ?? 't3' : 't3',
+        opens: localSession ? project.open ?? group.open ?? 't3' : 't3',
       }
     }),
   }))
@@ -161,10 +215,11 @@ export function catalog(settings: Settings): Group[] {
   return groups.filter(group => !group.hidden).map(group => ({
     name: group.name,
     projects: group.projects.filter(project => {
-      if (blocked.has(project.path)) return false
-      const first = visible.get(project.path)
+      const key = projectKey(project.path, project.machine?.name)
+      if (blocked.has(key)) return false
+      const first = visible.get(key)
       if (!first) {
-        visible.set(project.path, project)
+        visible.set(key, project)
         return true
       }
       // The first name and group stay. A duplicate may still add the herdr session.

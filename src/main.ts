@@ -18,6 +18,7 @@ const usage = 'Usage:\n' + [
   ['[--port <number>]', 'start the page on 127.0.0.1'],
   ['--demo', 'start with invented projects'],
   ['init [folder...] [--yes]', 'find git repositories and add them'],
+  ['--machine <name>', 'select a machine for a project command (or local)'],
   ['list [query] [--json]', 'projects and who is waiting'],
   ['path <name>', 'folder of one project'],
   ['open <name> [--herdr]', 'open one project'],
@@ -90,7 +91,7 @@ async function main(argv: string[]) {
         demo: { type: 'boolean' }, port: { type: 'string' }, log: { type: 'string' }, yes: { type: 'boolean' },
         json: { type: 'boolean' }, herdr: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean', short: 'v' },
-        group: { type: 'boolean' },
+        group: { type: 'boolean' }, machine: { type: 'string' },
       },
     })
   } catch {
@@ -100,14 +101,14 @@ async function main(argv: string[]) {
   if (values.help) return console.log(usage)
   if (values.version) return console.log(version)
   const allowed: Record<string, string[]> = {
-    start: ['demo', 'port', 'log'], init: ['yes'], list: ['json'], path: [], open: ['herdr'], service: [],
-    rename: ['group'], move: [], hide: ['group'], show: ['group'], edit: [],
+    start: ['demo', 'port', 'log'], init: ['yes'], list: ['json', 'machine'], path: ['machine'], open: ['herdr', 'machine'], service: [],
+    rename: ['group', 'machine'], move: ['machine'], hide: ['group', 'machine'], show: ['group', 'machine'], edit: [],
   }
   const key = name ?? 'start'
   const known = allowed[key]
   if (!Object.hasOwn(allowed, key) || !known || Object.keys(values).some(flag => !known.includes(flag))) throw new UsageError()
   if (!name) return start(values)
-  if (name === 'start') throw new UsageError()
+  if (name === 'start' || (values.group && values.machine !== undefined)) throw new UsageError()
   if (name === 'init') return init(rest, values.yes === true)
   if (name === 'edit') {
     if (rest.length) throw new UsageError()
@@ -115,7 +116,7 @@ async function main(argv: string[]) {
   }
   if (name === 'rename' || name === 'move' || name === 'hide' || name === 'show') {
     if (rest.length !== (name === 'rename' || name === 'move' ? 2 : 1)) throw new UsageError()
-    return console.log(change(name, rest[0]!, rest[1], values.group))
+    return console.log(change(name, rest[0]!, rest[1], values.group, configPath, values.machine))
   }
   if (name === 'service') {
     if (rest.length !== 1) throw new UsageError()

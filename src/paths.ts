@@ -11,8 +11,18 @@ export function canonical(path: string) {
   }
 }
 
-export function projectPath(path: string) {
+// Resolve other machines' paths lexically. Never consult this computer's home or filesystem.
+export function projectPath(path: string, machine?: string) {
+  if (machine) {
+    const remote = normalize(path).replace(/(?<=.)\/$/, '')
+    return remote === '~' ? '~/' : remote
+  }
   return canonical(path.startsWith('~/') ? join(homedir(), path.slice(2)) : path)
+}
+
+// A local key remains byte-for-byte identical to earlier versions.
+export function projectKey(path: string, machine?: string) {
+  return machine ? machine + '\0' + path : path
 }
 
 export function shortPath(path: string, home = homedir()) {
