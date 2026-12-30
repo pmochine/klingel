@@ -23,3 +23,7 @@ npm run browser && npm run browser -- --webkit
 ```
 
 The tests compare each language with English. Missing or extra keys and changed placeholders fail the check. Browser tests use invented data and free local ports.
+
+## README pictures
+
+With Chromium and FFmpeg installed, run `npm run pictures`. The [script](scripts/pictures.ts) starts its own demo on a free port. It writes the two stills and two animations to [docs/images](docs/images).

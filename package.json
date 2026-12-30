@@ -35,7 +35,8 @@
     "prepack": "npm run build",
     "test": "node --test test/*.test.ts",
     "browser": "node test/browser.ts",
-    "icons": "node scripts/icons.ts"
+    "icons": "node scripts/icons.ts",
+    "pictures": "node scripts/pictures.ts"
   },
   "devDependencies": {
     "@types/node": "26.6.12",
