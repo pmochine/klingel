@@ -48,6 +48,8 @@ SSH runs in batch mode with strict host key checking. Klingel disables prompts, 
 
 Up to four machines are read at once, separately from local projects. SSH has a four-second connection timeout. Status batches get 12 seconds. An SSH scan gets 60 seconds and shares the folder and entry limits across its roots. The script is capped at 1 MiB. Output is capped at 8 MiB per stream and 2 MiB per project. If a read hits the time or output limit, only complete replies with the matching project index count. An interrupted project keeps its last state. The next batch starts with unfinished reads. A single stalled first read rotates to the back. Failed machines retry after 30 seconds, then up to five minutes apart while the page is in use.
 
+Local, SSH and linked reads accept up to 2 MiB and 1,000 open chats per project. Linked reads also share an 8 MiB limit per machine. Klingel rejects an oversized list and keeps any previous result. It never silently drops waiting chats from a list.
+
 Remote data can be wrong or misleading. Klingel checks the response format, confines discovered paths to the requested roots and displays names and titles as text. It retains the last valid results in memory and marks old data. A machine can supply its T3 links, so check which environments you trust in T3 Code. Only matching T3 chat links and drafts with known IDs can open. Remote project IDs cannot open folders on the server.
 
 The page receives machine display names, never the configured SSH destinations or folder paths. A browser cannot add machines, change a project’s machine, choose an SSH command or initiate a scan. An allowed phone user can see the same visible machine names and chat titles as a local reader.

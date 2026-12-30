@@ -146,11 +146,19 @@ export async function peer(t: TestContext) {
     if (settings.mode === 'busy' && args.projectId === 'art:2') return
     if (settings.mode === 'partial outage' && args.projectId === 'art:2') return
     if (settings.mode === 'offline' || settings.mode === 'partial outage') return json({ error: 'invented-private-diagnostic' }, 503)
+    if (settings.mode === 'large project' && args.projectId === 'art:2') {
+      await new Promise(resolve => setTimeout(resolve, 200))
+    }
+    if (settings.mode === 'large batch') {
+      return reply({ projectId: args.projectId, nextCursor: null, padding: 'x'.repeat(1_500_000), threads: [] })
+    }
+    const large = settings.mode === 'large project' && args.projectId === 'art:1'
     const hasChat = args.projectId === 'art:1'
     return reply({
-      projectId: args.projectId, nextCursor: hasChat && !args.cursor ? 1 : null,
+      projectId: args.projectId, nextCursor: hasChat && args.cursor < (large ? 4 : 1) ? args.cursor + 1 : null,
+      ...(large && { padding: 'x'.repeat(1_800_000) }),
       threads: hasChat ? [{
-        threadId: 'blue:' + args.cursor, title: 'Weekend sale', projectId: args.projectId,
+        threadId: 'blue:' + args.cursor, title: settings.mode === 'invalid title' ? 23 : 'Weekend sale', projectId: args.projectId,
         link: '[Sale](t3-thread://v2/store%3A1/blue%3A0)', status: 'idle',
         waitingForInput: true, settled: !!args.cursor, snoozed: false,
       }] : [],

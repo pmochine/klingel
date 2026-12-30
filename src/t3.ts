@@ -2,15 +2,20 @@ import { basename, isAbsolute, normalize } from 'node:path'
 import { aborted } from 'node:util'
 import { label, record, type LinkedMachine } from './config.ts'
 import { productName, version } from './meta.ts'
-import { batchTimeout, SourceError } from './run.ts'
+import { batchTimeout, projectLimit, SourceError } from './run.ts'
 import type { Batch } from './ssh.ts'
-import { authorize } from './t3-access.ts'
+import { authorize, TransportError } from './t3-access.ts'
 import { parseThreads } from './threads.ts'
 
 export interface KnownProject {
   path: string
   id: string
   modified: number
+}
+
+interface Budget {
+  bytes: number
+  batch?: { bytes: number }
 }
 
 type Tool = 't3_project_list' | 't3_environment_links' | 't3_thread_list'
@@ -73,7 +78,7 @@ async function connectT3(port: number | undefined, purpose: 'import' | 'linked',
     if (session) await access.mcp({ method: 'DELETE', headers: headers() }).catch(() => {})
     await access.revoke()
   }
-  async function rpc(method: string, params: object | undefined, abort: AbortSignal, budget?: { bytes: number }) {
+  async function rpc(method: string, params: object | undefined, abort: AbortSignal, budget?: Budget) {
     if (closed || abort.aborted) throw invalid()
     const id = ++sequence
     const notification = method === 'notifications/initialized'
@@ -82,7 +87,11 @@ async function connectT3(port: number | undefined, purpose: 'import' | 'linked',
       method: 'POST', headers: { ...headers(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', method, params, ...(!notification && { id }) }), signal: abort,
     })
-    if (budget && (budget.bytes -= Buffer.byteLength(response.text)) < 0) throw invalid()
+    if (budget) {
+      const size = Buffer.byteLength(response.text)
+      if (budget.batch && (budget.batch.bytes -= size) < 0) throw invalid()
+      if ((budget.bytes -= size) < 0) throw invalid()
+    }
     if (response.session && sent && sent !== response.session) throw invalid()
     if (method === 'initialize') session = response.session
     return notification ? {} : envelope(response.text, response.type, id)
@@ -104,7 +113,7 @@ async function connectT3(port: number | undefined, purpose: 'import' | 'linked',
     throw new Error('T3 Code could not start a read-only MCP session.')
   }
 
-  async function call(name: Tool, args: object, abort: AbortSignal, budget?: { bytes: number }) {
+  async function call(name: Tool, args: object, abort: AbortSignal, budget?: Budget) {
     const invoke = () => rpc('tools/call', { name, arguments: args }, abort, budget)
     const previous = ready
     try {
@@ -119,7 +128,7 @@ async function connectT3(port: number | undefined, purpose: 'import' | 'linked',
         if (approval) throw invalid()
         return invoke()
       })
-      if (result.isError) throw invalid()
+      if (result.isError) throw new TransportError()
       if (record(result.structuredContent)) return result.structuredContent
       const first: unknown = Array.isArray(result.content) && result.content[0]
       if (record(first) && first.type === 'text' && typeof first.text === 'string') {
@@ -132,12 +141,13 @@ async function connectT3(port: number | undefined, purpose: 'import' | 'linked',
         expired()
       }
       if (approval) throw new SourceError('approval')
+      if (name === 't3_thread_list' && error instanceof TransportError) throw new SourceError('disconnected')
     }
     throw invalid()
   }
 
   async function pages(tool: 't3_project_list' | 't3_thread_list', args: { environmentId?: string, projectId?: string },
-    abort: AbortSignal, budget: { bytes: number }, accept: (item: Record<string, unknown>) => void) {
+    abort: AbortSignal, budget: Budget, accept: (item: Record<string, unknown>) => void) {
     let cursor = 0
     for (let page = 0; page < 100; page++) {
       const threads = tool === 't3_thread_list'
@@ -196,16 +206,16 @@ async function connectT3(port: number | undefined, purpose: 'import' | 'linked',
   // Read only the projects visible in Klingel. T3 limits history reads to two.
   async function read(machine: LinkedMachine, projects: Map<string, string>, cancel: AbortSignal): Promise<Batch> {
     const abort = AbortSignal.any([signal, cancel, AbortSignal.timeout(batchTimeout)])
-    const budget = { bytes: 8 * 1024 * 1024 }
+    const batch = { bytes: 8 * 1024 * 1024 }
     const result: Batch = new Map()
     const queue = projects.entries()
     const environmentId = machine.environment
     async function worker() {
       for (const [path, projectId] of queue) {
-        if (abort.aborted || approval || budget.bytes <= 0) break
+        if (abort.aborted || approval || batch.bytes <= 0) break
         const rows: unknown[] = []
         try {
-          await pages('t3_thread_list', { environmentId, projectId }, abort, budget, row => {
+          await pages('t3_thread_list', { environmentId, projectId }, abort, { bytes: projectLimit, batch }, row => {
             if (row.projectId !== projectId || typeof row.threadId !== 'string') throw invalid()
             // Linked peers can return internal Markdown chips. Never interpret
             // that markup. Construct the standard link from the two IDs.
@@ -213,8 +223,9 @@ async function connectT3(port: number | undefined, purpose: 'import' | 'linked',
             rows.push({ ...row, link })
           })
           if (!abort.aborted) result.set(path, parseThreads(rows))
-        } catch {
-          if (!abort.aborted) result.set(path, 'disconnected')
+        } catch (error) {
+          if (abort.aborted || batch.bytes <= 0) break
+          result.set(path, error instanceof SourceError ? error.problem : 'unreachable')
         }
       }
     }

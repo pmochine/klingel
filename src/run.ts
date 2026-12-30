@@ -11,6 +11,7 @@ export function validSession(name: string) {
 }
 
 export const batchTimeout = 12_000
+export const projectLimit = 2 * 1024 * 1024
 
 export type Problem = 'missing' | 'unreachable' | 'disconnected' | 'approval'
 
@@ -37,7 +38,7 @@ export function readJson(command: string, args: string[], socket?: string, timeo
       shell: false,
       timeout,
       killSignal: 'SIGKILL',
-      maxBuffer: 2 * 1024 * 1024,
+      maxBuffer: projectLimit,
       encoding: 'utf8',
       env: socket ? { ...process.env, HERDR_SOCKET_PATH: socket } : process.env,
     }, (error, stdout, stderr) => {

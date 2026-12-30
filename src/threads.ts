@@ -48,6 +48,8 @@ export function parseThreads(value: unknown): ThreadList {
     const updatedAt = Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null
     if (updatedAt && (!latest || updatedAt > latest)) latest = updatedAt
     if (item.settled || item.snoozed) continue
+    // A partial list could omit the only chat waiting for an answer.
+    if (threads.length >= 1000) throw new Error('Too many open T3 chats')
     threads.push({
       id: item.threadId,
       // Titles also reach the terminal, so control characters must not survive.

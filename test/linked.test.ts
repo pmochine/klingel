@@ -214,6 +214,22 @@ test('A linked batch deadline omits unfinished reads without losing complete one
   assert.equal(typeof result.get('/examples/Prints'), 'object')
 })
 
+test('Malformed or oversized linked data never disconnects the other project', async t => {
+  const { login, settings } = await peer(t)
+  const session = await login()
+  for (const mode of ['invalid title', 'large project']) {
+    settings.mode = mode
+    const result = await session.current!.read(machine, folders, new AbortController().signal)
+    assert.equal(result.get('/examples/Prints'), 'unreachable', mode)
+    assert.equal(typeof result.get('/examples/Posters'), 'object', mode)
+  }
+  settings.mode = 'large batch'
+  const projects = new Map(Array.from({ length: 7 }, (_, i) => ['/examples/' + i, 'art:2'] as const))
+  const result = await session.current!.read(machine, projects, new AbortController().signal)
+  assert.equal(result.size, 5)
+  assert.ok([...result.values()].every(item => typeof item === 'object'))
+})
+
 test('A partial linked outage also blocks stale links on the unvisited projects', async t => {
   const { login, settings, requests } = await peer(t)
   const session = await login()

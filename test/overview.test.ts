@@ -40,6 +40,13 @@ test('Snoozed and settled chats only count for the last activity', () => {
   assert.equal(parseThreads([{ ...row, updatedAt: undefined }]).updatedAt, null)
 })
 
+test('The open chat limit rejects a flood without counting settled or snoozed history', () => {
+  const active = Array.from({ length: 1000 }, (_, i) => ({ ...row, threadId: 'sale-' + i }))
+  const old = active.map(item => ({ ...item, settled: true }))
+  assert.equal(parseThreads([...old, ...active, { ...row, snoozed: true }]).threads.length, 1000)
+  assert.throws(() => parseThreads([...active, { ...row, waitingForInput: true }]), /Too many/)
+})
+
 test('Only the documented address of the matching chat is accepted', () => {
   assert.equal(threadLink(row.link, 'red'), row.link)
   assert.equal(threadLink(row.link, 'red', true), 't3code://threads/sample/red')

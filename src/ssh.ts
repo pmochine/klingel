@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { posix } from 'node:path'
 import { sshHost } from './config.ts'
-import { batchTimeout, SourceError, unknownProject, type Problem } from './run.ts'
+import { batchTimeout, projectLimit, SourceError, unknownProject, type Problem } from './run.ts'
 import { parseThreads, type ThreadList } from './threads.ts'
 
 // No local shell, password prompt, shared control socket or forwarded services.
@@ -12,7 +12,6 @@ const options = [
   '-oControlPath=none', '-oPermitLocalCommand=no', '-oRemoteCommand=none', '-oConnectTimeout=4', '-oConnectionAttempts=1',
 ]
 
-const projectLimit = 2 * 1024 * 1024
 const decoder = new TextDecoder('utf-8', { fatal: true })
 const fail = (): never => { throw new SourceError('unreachable') }
 

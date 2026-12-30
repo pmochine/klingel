@@ -2,12 +2,14 @@ import { createHash, randomBytes } from 'node:crypto'
 import { createServer, request } from 'node:http'
 import { record } from './config.ts'
 import { commandName, productName } from './meta.ts'
-import { readJson, SourceError } from './run.ts'
+import { projectLimit, readJson, SourceError } from './run.ts'
 
 const scope = 'orchestration:read'
 const manual = 'If approval went through, revoke it in T3 Code under Settings > Sharing & access.'
 const cancelled = () => new Error('T3 Code sign-in was cancelled or timed out.')
-const problem = () => new Error('Could not reach the local T3 Code MCP server. Check that T3 Code is running.')
+export class TransportError extends Error {}
+const unavailable = 'Could not reach the local T3 Code MCP server. Check that T3 Code is running.'
+const problem = () => new Error(unavailable)
 
 async function localPort(port?: number) {
   if (port !== undefined) {
@@ -46,10 +48,10 @@ function send(port: number, path: string, options: Options = {}, limit = 64 * 10
     }, response => {
       const chunks: Buffer[] = []
       let size = 0
-      response.on('error', () => reject(problem()))
+      response.on('error', () => reject(new TransportError(unavailable)))
       if (!response.statusCode || response.statusCode < 200 || response.statusCode >= 300) {
         response.destroy()
-        return reject(Object.assign(problem(), { status: response.statusCode }))
+        return reject(Object.assign(new TransportError(unavailable), { status: response.statusCode }))
       }
       response.on('data', (chunk: Buffer) => {
         size += chunk.length
@@ -67,7 +69,7 @@ function send(port: number, path: string, options: Options = {}, limit = 64 * 10
         } catch { reject(problem()) }
       })
     })
-    req.on('error', () => reject(problem()))
+    req.on('error', () => reject(new TransportError(unavailable)))
     req.end(options.body)
   })
 }
@@ -194,7 +196,7 @@ export async function authorize(port: number | undefined, purpose: 'import' | 'l
       return send(local, '/mcp', {
         ...options,
         headers: { ...options.headers, Accept: 'application/json, text/event-stream', Authorization: 'Bearer ' + secret },
-      }, 2 * 1024 * 1024)
+      }, projectLimit)
     },
   }
 }
