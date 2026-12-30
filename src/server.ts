@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { createServer, type IncomingMessage } from 'node:http'
+import { languages } from '../public/languages.js'
 import { record, type Settings } from './config.ts'
 import type { Live, Snapshot } from './live.ts'
 import { logger, type Log } from './log.ts'
@@ -10,6 +11,8 @@ const assets = new Map([
   ['/', 'text/html; charset=utf-8'],
   ['/app.js', 'text/javascript; charset=utf-8'],
   ['/theme.js', 'text/javascript; charset=utf-8'],
+  ['/languages.js', 'text/javascript; charset=utf-8'],
+  ['/i18n.js', 'text/javascript; charset=utf-8'],
   ['/demo.js', 'text/javascript; charset=utf-8'],
   ['/links.js', 'text/javascript; charset=utf-8'],
   ['/style.css', 'text/css; charset=utf-8'],
@@ -19,6 +22,7 @@ const assets = new Map([
   ['/icon-512.png', 'image/png'],
   ['/apple-touch-icon.png', 'image/png'],
 ])
+for (const code of Object.keys(languages)) assets.set(`/locales/${code}.json`, 'application/json; charset=utf-8')
 const headers = {
   'Content-Security-Policy': [
     "default-src 'none'", "script-src 'self'", "style-src 'self'", "connect-src 'self'",

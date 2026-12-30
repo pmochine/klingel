@@ -101,7 +101,8 @@ test('Only GET and HEAD, a fixed list of files and strict security headers', asy
     assert.equal(response.code, 405)
     assert.equal(response.headers.allow, 'GET, HEAD')
   }
-  for (const path of ['/../AGENTS.md', '/%2e%2e/package.json', '/src/main.ts', '/links.d.ts', '/api/projects/more']) {
+  for (const path of ['/../AGENTS.md', '/%2e%2e/package.json', '/src/main.ts', '/links.d.ts', '/api/projects/more',
+    '/languages.d.ts', '/locales/other.json', '/locales/../package.json']) {
     assert.equal((await query({}, 'GET', path)).code, 404)
   }
   const head = await query(identity, 'HEAD')

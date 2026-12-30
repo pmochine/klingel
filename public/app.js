@@ -1,4 +1,5 @@
 import { showDemoChat } from './demo.js'
+import { counted, digits, isolate, lastSeen, setupLanguage, t, timestamp } from './i18n.js'
 import { threadLink } from './links.js'
 
 /** @import {Snapshot} from '../src/live.ts' */
@@ -28,7 +29,6 @@ const mac = navigator.platform.startsWith('Mac') && !phone
 const app = mac || phone
 // Only the page on the machine itself can open windows. Elsewhere there are links.
 const local = ['127.0.0.1', 'localhost'].includes(location.hostname)
-const localDate = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
 const storageKey = 'folded'
 const viewKey = 'view'
 const narrow = matchMedia('(max-width: 44rem)')
@@ -53,35 +53,9 @@ let received = ''
 let disconnected = false
 let denied = false
 
-/** @param {string | null} iso */
-function age(iso) {
-  if (!iso) return ''
-  const minutes = Math.floor((Date.now() - Date.parse(iso)) / 60_000)
-  if (minutes < 1) return 'now'
-  if (minutes < 60) return minutes + ' min'
-  if (minutes < 1440) return Math.floor(minutes / 60) + ' h'
-  const days = Math.floor(minutes / 1440)
-  if (days < 14) return days === 1 ? '1 day' : days + ' days'
-  if (days < 60) return Math.floor(days / 7) + ' wk'
-  if (days < 365) return Math.floor(days / 30) + ' mo'
-  return Math.floor(days / 365) + ' y'
-}
-
-/** @param {string} iso */
-function lastSeen(iso) {
-  const elapsed = age(iso)
-  return elapsed === 'now' ? 'Data from just now' : 'Data from ' + elapsed + ' ago'
-}
-
 /** @param {State} state */
 function stateName(state) {
-  switch (state) {
-    case 'needs_input': return 'needs you'
-    case 'working': return 'working'
-    case 'to_review': return 'to review'
-    case 'quiet': return 'quiet'
-    default: return 'unknown'
-  }
+  return t(state ?? 'unknown')
 }
 
 /** @param {string} style @param {string} text */
@@ -92,17 +66,12 @@ function span(style, text) {
   return node
 }
 
-/** @param {string | null} date */
-function timestamp(date) {
-  const time = document.createElement('time')
-  time.textContent = age(date)
-  if (date) {
-    time.dateTime = date
-    time.title = localDate.format(new Date(date))
-  } else {
-    time.setAttribute('aria-label', 'No time')
-  }
-  return time
+/** @param {string} style @param {string} text */
+function nameSpan(style, text) {
+  const node = span(style, '')
+  node.append(isolate(text))
+  node.title = text
+  return node
 }
 
 const icons = {
@@ -122,11 +91,13 @@ function icon(name) {
 }
 
 let toastTimer = 0
-/** @param {string} text @param {boolean} [failed] */
-function showToast(text, failed = false) {
+/** @param {string} project @param {string} app @param {boolean} [failed] */
+function showToast(project, app, failed = false) {
   const toast = element('toast')
   window.clearTimeout(toastTimer)
-  toast.textContent = text
+  const message = t(failed ? 'openFailed' : 'opening', { project: '{project}', app })
+  const [before, after] = message.split('{project}')
+  toast.replaceChildren(before ?? '', isolate(project), after ?? '')
   toast.dataset.failed = String(failed)
   toastTimer = window.setTimeout(() => { toast.textContent = '' }, failed ? 7_000 : 2_500)
 }
@@ -135,7 +106,7 @@ function showToast(text, failed = false) {
 async function openProject(project, place) {
   if (data?.demo) return showDemoChat(demoDialog, project.name, undefined)
   const name = place === 't3' ? 'T3 Code' : 'herdr'
-  showToast('Opening ' + project.name + ' in ' + name + ' …')
+  showToast(project.name, name)
   try {
     const response = await fetch('/api/open', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -144,7 +115,7 @@ async function openProject(project, place) {
     if (!response.ok) throw new Error('Not opened')
     if (dialog.open) dialog.close()
   } catch {
-    showToast('Could not open ' + project.name + ' in ' + name + '. Is it running?', true)
+    showToast(project.name, name, true)
   }
 }
 
@@ -168,7 +139,7 @@ function quickAction(project, place) {
   button.type = 'button'
   button.className = 'quick'
   button.dataset.key = place + '-' + project.id
-  button.title = place === 't3' ? 'New chat in T3 Code' : 'Open in herdr'
+  button.title = place === 't3' ? t('newChat') : t('openHerdr')
   button.setAttribute('aria-label', button.title + ', ' + project.name)
   button.append(icon(place === 't3' ? 'plus' : 'terminal'))
   button.addEventListener('click', () => void openProject(project, place))
@@ -190,7 +161,7 @@ function projectRow(project) {
   } else if (data?.demo && project.threads.length < 2) {
     row.addEventListener('click', () => showDemoChat(demoDialog, project.name, only))
   } else if (direct) {
-    row.title = project.opens === 'herdr' ? 'Open in herdr' : 'New chat in T3 Code'
+    row.title = project.opens === 'herdr' ? t('openHerdr') : t('newChat')
     row.addEventListener('click', () => void openProject(project, project.opens))
   } else {
     row.setAttribute('aria-haspopup', 'dialog')
@@ -200,19 +171,18 @@ function projectRow(project) {
       dialog.showModal()
     })
   }
-  const name = span('name', project.name)
-  name.title = project.name
+  const name = nameSpan('name', project.name)
   const primary = span('primary', '')
   primary.append(span('dot', ''), name)
   if (project.threads.length > 1) {
-    const count = span('count', String(project.threads.length))
-    count.setAttribute('aria-label', project.threads.length + ' chats')
+    const count = span('count', digits(project.threads.length))
+    count.setAttribute('aria-label', counted('chats', project.threads.length))
     primary.append(count)
   }
   const issues = [project.t3, project.herdr].filter(source => source?.status === 'stale' || source?.status === 'unavailable')
   if (issues.length) {
     const warning = span('warning', '!')
-    warning.title = 'Data incomplete or old'
+    warning.title = t('incomplete')
     warning.setAttribute('aria-label', warning.title)
     primary.append(warning)
   }
@@ -250,7 +220,7 @@ function chatElement(project, thread) {
 
 /** @param {ProjectView} project */
 function showChats(project) {
-  element('project').textContent = project.name
+  element('project').replaceChildren(isolate(project.name))
   const chats = element('chats')
   chats.replaceChildren()
   /** @param {string} text */
@@ -259,21 +229,21 @@ function showChats(project) {
     paragraph.textContent = text
     chats.append(paragraph)
   }
-  if (project.t3.status === 'stale' && project.t3.asOf) note('T3 is not current. ' + lastSeen(project.t3.asOf) + '.')
-  if (project.t3.status === 'unavailable') note('T3 Code is not reachable.')
-  if (project.t3.status === 'pending') note('Asking T3 Code …')
+  if (project.t3.status === 'stale' && project.t3.asOf) note(t('stale', { source: 'T3', time: lastSeen(project.t3.asOf) }))
+  if (project.t3.status === 'unavailable') note(t('unreachable', { source: 'T3 Code' }))
+  if (project.t3.status === 'pending') note(t('asking'))
   if (!project.threads.length) {
-    if (project.t3.status === 'ok') note('No open chat in T3 Code.')
-    if (project.inHerdr) note(project.herdr?.status === 'ok' ? 'Running in herdr.' : 'Last seen in herdr.')
-    if (project.herdr?.status === 'unavailable') note('herdr is not reachable.')
+    if (project.t3.status === 'ok') note(t('noChat'))
+    if (project.inHerdr) note(t(project.herdr?.status === 'ok' ? 'inHerdr' : 'lastHerdr'))
+    if (project.herdr?.status === 'unavailable') note(t('unreachable', { source: 'herdr' }))
   }
   for (const thread of project.threads) {
     const { node: chat, open } = chatElement(project, thread)
     chat.className = 'chat'
     chat.dataset.key = 'chat-' + thread.id
     chat.dataset.state = thread.state ?? 'unknown'
-    chat.append(span('title', thread.title || 'Untitled'),
-      span('state', open ? stateName(thread.state) : 'No valid T3 link'), timestamp(thread.updatedAt))
+    chat.append(nameSpan('title', thread.title || t('untitled')),
+      span('state', open ? stateName(thread.state) : t('badLink')), timestamp(thread.updatedAt))
     chats.append(chat)
   }
   if (local || data?.demo) {
@@ -293,7 +263,7 @@ function showChats(project) {
     link.className = 'choice'
     link.href = phoneLink(project)
     link.dataset.key = 'new-' + project.id
-    link.append(icon('plus'), 'New chat in T3 Code')
+    link.append(icon('plus'), t('newChat'))
     chats.append(link)
   }
 }
@@ -301,21 +271,11 @@ function showChats(project) {
 /** @typedef {{name: string, projects: ProjectView[]}} Group */
 
 /** Most urgent first. */
-const lanes = /** @type {const} */ ([
-  ['needs_input', 'needs you'], ['working', 'working'], ['to_review', 'to review'], ['quiet', 'quiet'],
-])
+const lanes = /** @type {const} */ (['needs_input', 'working', 'to_review', 'quiet'])
 
 /** @param {Group} group */
 function laneOf(group) {
-  return lanes.find(([state]) => group.projects.some(p => p.state === state))?.[0] ?? 'quiet'
-}
-
-/** @param {string | null} iso */
-function shortAge(iso) {
-  if (!iso) return ''
-  const minutes = Math.floor((Date.now() - Date.parse(iso)) / 60_000)
-  if (minutes < 1) return 'now'
-  return minutes < 60 ? minutes + 'm' : minutes < 1440 ? Math.floor(minutes / 60) + 'h' : Math.floor(minutes / 1440) + 'd'
+  return lanes.find(state => group.projects.some(p => p.state === state)) ?? 'quiet'
 }
 
 /** @param {Group} group */
@@ -327,18 +287,16 @@ function laneRow(group) {
   row.dataset.key = 'lane-' + group.name
   row.dataset.state = lane
   row.setAttribute('aria-expanded', String(opened === group.name))
-  /** @param {State} state */
-  const count = state => group.projects.filter(p => p.state === state).length
-  const details = [
-    count('needs_input') && count('needs_input') + ' waiting',
-    count('working') && count('working') + ' working',
-    count('to_review') && count('to_review') + ' done',
-  ].filter(Boolean).join(', ')
+  const details = []
+  for (const [state, key] of /** @type {const} */ ([
+    ['needs_input', 'waitingCount'], ['working', 'workingCount'], ['to_review', 'doneCount'],
+  ])) {
+    const count = group.projects.filter(p => p.state === state).length
+    if (count) details.push(t(key, { count: digits(count) }))
+  }
   const latest = group.projects.map(p => p.updatedAt).filter(date => date !== null).sort().at(-1) ?? null
-  const time = timestamp(latest)
-  time.textContent = shortAge(latest)
-  row.append(span('dot', ''), span('name', group.name), time)
-  if (details) row.append(span('detail', details))
+  row.append(span('dot', ''), nameSpan('name', group.name), timestamp(latest, true))
+  if (details.length) row.append(span('detail', details.join(document.documentElement.dir === 'rtl' ? '، ' : ', ')))
   row.addEventListener('click', () => {
     opened = opened === group.name && narrow.matches ? null : group.name
     render()
@@ -352,29 +310,28 @@ function groupDetail(group) {
   detail.className = 'detail-pane'
   const column = document.createElement('section')
   const heading = document.createElement('h2')
-  heading.textContent = 'projects'
+  heading.textContent = t('projects')
   column.append(heading, ...group.projects.map(projectRow))
   const chats = document.createElement('section')
   const title = document.createElement('h2')
-  title.textContent = 'open chats in T3'
+  title.textContent = t('openChats')
   chats.append(title)
   for (const project of group.projects) {
     if (!project.threads.length) continue
     const name = document.createElement('h3')
-    name.textContent = project.name
+    name.append(isolate(project.name))
     chats.append(name)
     for (const thread of project.threads) {
       const { node: line } = chatElement(project, thread)
       line.className = 'chat-line'
       line.dataset.key = 'line-' + thread.id
       line.dataset.state = thread.state ?? 'unknown'
-      const label = span('title', thread.title || 'Untitled')
-      label.title = thread.title
+      const label = nameSpan('title', thread.title || t('untitled'))
       line.append(span('dot', ''), label, span('hidden', stateName(thread.state)))
       chats.append(line)
     }
   }
-  if (chats.childElementCount === 1) chats.append(span('vacant', 'No open chats in T3'))
+  if (chats.childElementCount === 1) chats.append(span('vacant', t('noChats')))
   // On a phone the project already opens the chat. A second list below only confuses.
   detail.append(column, ...(narrow.matches ? [] : [chats]))
   return detail
@@ -384,21 +341,21 @@ function groupDetail(group) {
 function waitingView(all) {
   if (!all.some(group => group.name === opened)) opened = null
   if (!opened && !narrow.matches) {
-    opened = lanes.flatMap(([state]) => all.filter(group => laneOf(group) === state))[0]?.name ?? null
+    opened = lanes.flatMap(state => all.filter(group => laneOf(group) === state))[0]?.name ?? null
   }
   const chosen = all.find(group => group.name === opened)
   const list = document.createElement('nav')
-  list.setAttribute('aria-label', 'Who is waiting?')
-  for (const [state, label] of lanes) {
+  list.setAttribute('aria-label', t('waiting'))
+  for (const state of lanes) {
     const members = all.filter(group => laneOf(group) === state)
     if (!members.length && state !== 'needs_input') continue
     const lane = document.createElement('section')
     lane.className = 'lane'
     const heading = document.createElement('h2')
     heading.dataset.state = state
-    heading.append(label + ' ', span('amount', String(members.length)))
+    heading.append(stateName(state) + ' ', span('amount', digits(members.length)))
     lane.append(heading)
-    if (!members.length) lane.append(span('vacant', 'all answered'))
+    if (!members.length) lane.append(span('vacant', t('answered')))
     for (const group of members) {
       lane.append(laneRow(group))
       if (narrow.matches && group === chosen) lane.append(groupDetail(group))
@@ -416,11 +373,11 @@ function groupSection(name, projects, filtered) {
   const summary = document.createElement('summary')
   summary.dataset.key = 'group-' + name
   const title = document.createElement('h2')
-  title.textContent = name
-  summary.append(title, span('amount', String(projects.length)))
+  title.append(isolate(name))
+  summary.append(title, span('amount', digits(projects.length)))
   section.append(summary)
   if (projects.length) section.append(...projects.map(projectRow))
-  else section.append(span('vacant', 'No projects yet'))
+  else section.append(span('vacant', t('noProjects')))
   section.addEventListener('toggle', () => {
     if (!section.isConnected) return
     if (section.open) folded.delete(name)
@@ -435,23 +392,23 @@ function groupSection(name, projects, filtered) {
 /** @param {ProjectView[]} projects */
 function showNotice(projects) {
   const notes = []
-  if (disconnected) notes.push(received ? 'Connection lost. ' + lastSeen(received) : phone ? 'No connection to your computer. Is Tailscale on?' : product + ' is not running')
-  if (data?.configError) notes.push('The configuration file is invalid. Showing the last good one')
+  if (disconnected) notes.push(received ? t('lost', { time: lastSeen(received) }) : phone ? t('offline') : t('stopped', { product }))
+  if (data?.configError) notes.push(t('invalidConfig'))
   const notFound = projects.some(p => p.t3.problem === 'missing')
-  if (notFound) notes.push('The t3 command was not found. Install it or add it to PATH. Projects are listed without chat status')
+  if (notFound) notes.push(t('missing'))
   for (const key of /** @type {const} */ (['t3', 'herdr'])) {
     const sources = projects.map(p => p[key]).filter(source => source !== null)
     const old = sources.filter(s => s.status === 'stale' && s.asOf).map(s => s.asOf ?? '').sort()[0]
     const missing = sources.filter(s => s.status === 'unavailable').length
     const name = key === 't3' ? 'T3' : 'herdr'
-    if (old) notes.push(name + ' is not current. ' + lastSeen(old))
+    if (old) notes.push(t('stale', { source: name, time: lastSeen(old) }))
     if (missing && !(key === 't3' && notFound)) {
       const source = key === 't3' ? 'T3 Code' : name
-      notes.push(missing === sources.length ? source + ' is not running or not reachable' : source + ' did not answer for some projects')
+      notes.push(t(missing === sources.length ? 'down' : 'partial', { source }))
     }
   }
   if (!notes.length && data?.refreshing && projects.some(p => p.t3.status === 'pending' || p.herdr?.status === 'pending')) {
-    notes.push('Updating projects …')
+    notes.push(t('updating'))
   }
   const text = notes.join(' · ')
   if (notice.textContent !== text) notice.textContent = text
@@ -462,6 +419,11 @@ function restoreFocus(key) {
   const target = Array.from(document.querySelectorAll('[data-key]')).find(el => el instanceof HTMLElement && el.dataset.key === key)
   if (target instanceof HTMLElement) target.focus({ preventScroll: true })
   else search.focus({ preventScroll: true })
+}
+
+/** @param {string} text */
+function searchText(text) {
+  return text.normalize('NFC').toLocaleLowerCase(document.documentElement.lang)
 }
 
 function render() {
@@ -475,47 +437,46 @@ function render() {
     element('project').textContent = ''
     groups.replaceChildren()
     element('total').textContent = ''
-    element('needed').textContent = 'No data'
+    element('needed').textContent = t('noData')
     filter.disabled = true
     element('empty').hidden = false
     element('setup').hidden = true
-    element('message').textContent = denied ? 'Access denied. Check the allowed hosts and logins on the computer.' : 'No data yet.'
+    element('message').textContent = t(denied ? 'denied' : 'noDataYet')
     reset.hidden = false
-    reset.textContent = 'Try again'
+    reset.textContent = t('retry')
     return
   }
   const required = projects.filter(project => project.state === 'needs_input').length
-  const query = search.value.trim().toLowerCase()
+  const query = searchText(search.value.trim())
   // The search shows matches from all groups, whichever view is chosen.
   const waiting = view === 'waiting' && !query
   const filtered = !waiting && (needsOnly || !!query)
   filter.hidden = view === 'waiting'
   groups.className = waiting ? 'waiting' : 'all'
   for (const name of /** @type {const} */ (['waiting', 'all'])) element('view-' + name).setAttribute('aria-pressed', String(view === name))
-  element('total').textContent = projects.length + (projects.length === 1 ? ' project' : ' projects')
+  element('total').textContent = counted('projects', projects.length)
   element('badge').hidden = !data.demo
-  document.title = required ? '(' + required + ') ' + product : product
+  document.title = required ? '(' + digits(required) + ') ' + product : product
   const unknown = projects.length > 0 && projects.every(project => project.state === null)
-  const count = required === 1 ? '1 needs you' : required + ' need you'
-  element('needed').textContent = unknown ? 'Status unknown' : count
+  element('needed').textContent = unknown ? t('unknownStatus') : counted('need', required)
   filter.disabled = unknown && !needsOnly
   filter.dataset.active = String(required > 0)
   filter.setAttribute('aria-pressed', String(needsOnly))
-  filter.title = needsOnly ? 'Show all projects' : 'Show only projects that need you'
+  filter.title = t(needsOnly ? 'showAll' : 'filter')
   const sections = waiting && projects.length ? waitingView(data.groups) : []
   if (!waiting) for (const group of data.groups) {
-    const match = group.name.toLowerCase().includes(query)
+    const match = !query || searchText(group.name).includes(query)
     const visible = group.projects.filter(p => (!needsOnly || view === 'waiting' || p.state === 'needs_input')
-      && (match || p.name.toLowerCase().includes(query)))
+      && (match || searchText(p.name).includes(query)))
     if (visible.length || !filtered) sections.push(groupSection(group.name, visible, filtered))
   }
   groups.replaceChildren(...sections)
   element('empty').hidden = sections.length > 0
-  element('message').textContent = filtered ? 'No matching projects.' : 'No projects yet. Run this in a terminal, then come back:'
+  element('message').textContent = t(filtered ? 'noMatches' : 'setup')
   element('setup').hidden = filtered || !data.setup
   element('command').textContent = data.setup ?? ''
   reset.hidden = !filtered
-  reset.textContent = 'Show all projects'
+  reset.textContent = t('showAll')
   if (dialog.open) {
     const project = projects.find(p => p.id === selected)
     if (project) showChats(project)
@@ -608,5 +569,5 @@ document.addEventListener('visibilitychange', () => {
     loading?.abort()
   } else void refresh()
 })
+await setupLanguage(render)
 void refresh()
-

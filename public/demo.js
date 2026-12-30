@@ -1,25 +1,13 @@
-// Invented conversations for the demo. No real chat is ever shown here.
+import { isolate, t } from './i18n.js'
 
-/** @type {Record<string, [string, string][]>} */
+// Invented conversations only. The project name and the chat title stay as supplied.
+/** @type {Record<string, [string, keyof typeof import('./locales/en.json')][]>} */
 const scripts = {
-  needs_input: [
-    ['you', 'Please finish this, and ask me if anything is unclear.'],
-    ['agent', 'Most of it is done. There is one decision I cannot make for you.'],
-    ['agent', 'Should I keep the current behaviour as the default, or switch to the new one?'],
-  ],
-  working: [
-    ['you', 'Go ahead. Keep the change small.'],
-    ['agent', 'Reading the code first. I will run the tests after each step.'],
-    ['agent', 'Working on it …'],
-  ],
-  to_review: [
-    ['you', 'Can you take this on?'],
-    ['agent', 'Done. Three files changed and the tests pass. Please have a look before I merge.'],
-  ],
-  quiet: [
-    ['you', 'That looks good, thank you.'],
-    ['agent', 'Glad it works. I will wait here.'],
-  ],
+  needs_input: [['you', 'finish'], ['agent', 'decision'], ['agent', 'keep']],
+  working: [['you', 'small'], ['agent', 'read'], ['agent', 'busy']],
+  to_review: [['you', 'take'], ['agent', 'review']],
+  quiet: [['you', 'thanks'], ['agent', 'wait']],
+  new: [['agent', 'start']],
 }
 
 /**
@@ -31,14 +19,14 @@ export function showDemoChat(dialog, project, thread) {
   const title = dialog.querySelector('#demo-title')
   const messages = dialog.querySelector('#messages')
   if (!title || !messages) return
-  title.textContent = thread ? project + ': ' + thread.title : project + ': new chat'
-  const lines = thread ? scripts[thread.state ?? 'quiet'] ?? [] : [['agent', 'A new chat in this project. What should we do?']]
-  messages.replaceChildren(...lines.map(([who, text]) => {
+  title.replaceChildren(isolate(project), ': ', isolate(thread ? thread.title || t('untitled') : t('newTitle')))
+  const lines = scripts[thread ? thread.state ?? 'quiet' : 'new'] ?? []
+  messages.replaceChildren(...lines.map(([who, key]) => {
     const message = document.createElement('p')
     message.className = 'message ' + who
     const name = document.createElement('strong')
-    name.textContent = who === 'you' ? 'You' : 'Agent'
-    message.append(name, text ?? '')
+    name.textContent = t(who === 'you' ? 'you' : 'agent')
+    message.append(name, t(key))
     return message
   }))
   dialog.showModal()

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import type { Page } from 'playwright'
+import { languages } from '../public/languages.js'
 
 function luminance(color: number[]) {
   const values = color.map(channel => {
@@ -84,4 +86,65 @@ export async function checkThemes(page: Page, origin: string) {
   await page.keyboard.press('Escape')
   await page.locator('#settings').waitFor({ state: 'hidden' })
   console.log(`Five palettes, both modes, live system changes, saved first paint. Minimum new contrast ${minimum.toFixed(2)}:1`)
+}
+
+async function checkLabels(page: Page, code: string) {
+  const clipped = await page.evaluate(() => {
+    const labels = 'h1, h2, .detail, .state, time, button, .name, summary, footer, #settings, #settings label'
+    const result = Array.from(document.querySelectorAll(labels)).filter(node =>
+      node.clientWidth > 1 && node.scrollWidth > node.clientWidth + 1).map(node => node.textContent)
+    if (document.documentElement.scrollWidth > innerWidth) result.push('page')
+    const button = document.getElementById('settings-button')!
+    if (document.getElementById('views')!.offsetTop > button.offsetTop + button.offsetHeight) result.push('view switch')
+    return result
+  })
+  assert.deepEqual(clipped, [], code + ' labels')
+}
+
+export async function checkLanguages(page: Page, origin: string) {
+  const menu = page.locator('#language')
+  const settings = page.locator('#settings-button')
+  const html = page.locator('html')
+  const wait = (code: string) => page.waitForFunction(code => document.documentElement.lang === code, code)
+  await page.goto(origin)
+  await page.locator('.lane-row').first().waitFor()
+  assert.equal(await html.getAttribute('lang'), 'de')
+  assert.equal(await menu.inputValue(), '')
+  await page.locator('.lane-row').first().click()
+  for (const code of Object.keys(languages)) {
+    const translations = JSON.parse(readFileSync(new URL('../public/locales/' + code + '.json', import.meta.url), 'utf8'))
+    await settings.click()
+    await menu.selectOption(code)
+    await wait(code)
+    assert.equal(await html.getAttribute('dir'), code === 'ar' ? 'rtl' : 'ltr')
+    assert.equal(await page.locator('#settings-title').textContent(), translations.settings)
+    assert.equal(await page.locator('footer').textContent(), translations.unofficial)
+    assert.equal(await page.locator('#search').getAttribute('placeholder'), translations.search)
+    assert.equal(await page.locator('.row .name bdi').first().textContent(), 'paper-kite')
+    assert.equal(await page.locator('.row .state').first().textContent(), translations.needs_input)
+    await checkLabels(page, code)
+    await page.keyboard.press('Escape')
+    await page.locator('#view-all').click()
+    await checkLabels(page, code)
+    await page.locator('#view-waiting').click()
+  }
+  await page.reload()
+  await page.locator('.lane-row').first().waitFor()
+  assert.equal(await html.getAttribute('lang'), Object.keys(languages).at(-1))
+  await settings.click()
+  await menu.selectOption('')
+  await wait('de')
+  assert.equal(await page.evaluate(() => localStorage.getItem('language')), null)
+  // With storage blocked, both settings still work for this visit.
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', { get() { throw new Error('Blocked') } })
+  })
+  await page.reload()
+  await page.locator('.lane-row').first().waitFor()
+  await settings.click()
+  await menu.selectOption('ja')
+  await wait('ja')
+  await page.locator('#mode').selectOption('dark')
+  assert.equal(await html.getAttribute('data-scheme'), 'dark')
+  console.log('All languages, both views, 390 px, automatic choice, reload and blocked storage checked')
 }

@@ -156,7 +156,7 @@ header, .brand, #attention, .search, .heading, summary, .primary, .state, .actio
   align-items: center;
 }
 header { gap: .5rem; padding: 0 .625rem }
-.brand { gap: .625rem; margin-right: auto }
+.brand { gap: .625rem; margin-inline-end: auto }
 .brand img { border-radius: .375rem; border: 1px solid var(--line) }
 h1 { font-weight: 600 }
 #total, .amount, .vacant, time, .count, #notice, #empty { color: var(--muted) }
@@ -186,6 +186,7 @@ h1 { font-weight: 600 }
   color: var(--ink);
 }
 .search input::placeholder { color: var(--muted); opacity: 1 }
+.search input:placeholder-shown { direction: inherit }
 .search input::-webkit-search-cancel-button { display: none }
 kbd { border-radius: .25rem; border: 1px solid var(--line); text-align: center; font: inherit; font-size: .6875rem; width: 1.125rem }
 input:not(:placeholder-shown) + kbd { display: none }
@@ -215,7 +216,7 @@ summary { list-style: none; gap: .5rem; border-radius: .5rem; padding: 0 .625rem
 summary::-webkit-details-marker { display: none }
 summary::after {
   content: "";
-  margin: 0 .125rem 0 auto;
+  margin-inline: auto .125rem;
   width: .375rem;
   height: .375rem;
   border-right: 1.5px solid currentColor;
@@ -223,6 +224,7 @@ summary::after {
   transform: rotate(-45deg);
   flex-shrink: 0;
 }
+[dir=rtl] details:not([open]) summary::after { transform: rotate(135deg) }
 details[open] summary::after { transform: translateY(-1px) rotate(45deg) }
 h2 { font-weight: 500; overflow-wrap: anywhere }
 .amount { font-size: .75rem }
@@ -256,7 +258,7 @@ time:empty { display: none }
 [data-state=quiet] .name, [data-state=unknown] .name { font-weight: 400; color: color-mix(in srgb, var(--ink) 75%, transparent) }
 /* "Quiet" is not shown. Screen readers still hear the word. */
 [data-state=quiet] .state, .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
-.actions { position: absolute; inset: 0 .25rem 0 auto; gap: .125rem; opacity: 0; pointer-events: none }
+.actions { position: absolute; inset-block: 0; inset-inline-end: .25rem; gap: .125rem; opacity: 0; pointer-events: none }
 .quick { display: grid; place-items: center; width: 1.75rem; min-height: 1.75rem; border-radius: .375rem; color: var(--muted) }
 .quick svg, .choice svg { width: 1rem; height: 1rem; stroke-width: 1.75 }
 .item:focus-within .actions { opacity: 1; pointer-events: auto }
@@ -265,7 +267,7 @@ time:empty { display: none }
 #views button { min-width: var(--touch); text-align: center; padding: 0 .75rem; border-radius: .5rem; color: var(--muted); font-size: .8125rem; font-weight: 500; white-space: nowrap }
 #views button[aria-pressed=true] { background: var(--selected, var(--hover)); color: var(--ink) }
 #groups.waiting { grid-template-columns: 15rem minmax(0, 1fr); gap: 0 }
-.waiting nav { border-right: 1px solid var(--line); padding-right: .75rem }
+.waiting nav { border-inline-end: 1px solid var(--line); padding-inline-end: .75rem }
 .lane { border-top: 1px solid var(--line); padding: .5rem 0 }
 .lane:first-child { border-top: 0; padding-top: 0 }
 .lane h2 { font-size: .75rem; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; padding: .375rem .625rem; color: var(--muted) }
@@ -281,11 +283,11 @@ time:empty { display: none }
 .lane-row[data-state=to_review] .name { color: var(--done) }
 .lane-row[aria-expanded=true] { background: var(--selected, var(--hover)) }
 .detail { grid-column: 2 / -1; font-size: .75rem; color: var(--muted) }
-.detail-pane { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 1rem; align-items: start; padding-left: .75rem }
+.detail-pane { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 1rem; align-items: start; padding-inline-start: .75rem }
 .detail-pane h2 { color: var(--muted); font-size: .75rem; padding: 0 .625rem .375rem }
-.detail-pane h3 { margin: 0; padding: .625rem .625rem .125rem; font-weight: 600; color: var(--muted) }
+.detail-pane h3 { margin: 0; overflow-wrap: anywhere; padding: .625rem .625rem .125rem; font-weight: 600; color: var(--muted) }
 .detail-pane h2 + h3 { padding-top: 0 }
-.chat-line { display: flex; align-items: center; gap: .625rem; min-height: var(--touch); padding: 0 .625rem 0 1.25rem; border-radius: .5rem; position: relative }
+.chat-line { display: flex; align-items: center; gap: .625rem; min-height: var(--touch); padding-inline: 1.25rem .625rem; border-radius: .5rem; position: relative }
 .chat-line .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .chat-line[data-state=quiet] .title { color: color-mix(in srgb, var(--ink) 75%, transparent) }
 #empty { text-align: center; padding: 2.5rem 0 }
@@ -301,13 +303,13 @@ dialog {
   background: var(--surface);
 }
 dialog::backdrop { background: rgb(0 0 0 / 50%) }
-.heading { justify-content: space-between; gap: 1rem; padding-left: .625rem }
+.heading { justify-content: space-between; gap: 1rem; padding-inline-start: .625rem }
 .heading h2 { font-weight: 600 }
 .close, #settings-button { display: grid; place-items: center; min-width: var(--touch); border-radius: .5rem; color: var(--muted) }
 .close svg { width: 1rem; height: 1rem }
 #settings-button { margin-inline-start: -.375rem }
 #settings-button svg { stroke-width: 1.75 }
-#settings label { display: grid; grid-template-columns: 2fr 3fr; align-items: center; gap: .75rem; padding: .375rem .625rem }
+#settings label { display: grid; overflow-wrap: anywhere; grid-template-columns: 2fr 3fr; align-items: center; gap: .75rem; padding: .375rem .625rem }
 #settings select {
   min-width: 0;
   min-height: var(--touch);
@@ -333,6 +335,7 @@ dialog::backdrop { background: rgb(0 0 0 / 50%) }
 .choice { gap: .625rem; width: 100%; padding: 0 .625rem; border-radius: .5rem; color: var(--muted) }
 #toast {
   position: fixed;
+  overflow-wrap: anywhere;
   left: 50%;
   bottom: calc(1.25rem + env(safe-area-inset-bottom));
   transform: translateX(-50%);
@@ -367,12 +370,14 @@ footer { margin-top: 3rem; text-align: center; font-size: .6875rem; color: var(-
 @media (max-width: 44rem) {
   body { font-size: .9375rem }
   header { flex-wrap: wrap; padding: 0 .25rem }
+  :root:not(:lang(en)) .brand { gap: .5rem }
+  :root:not(:lang(en)) #views button { padding-inline: .375rem }
   h1 { font-size: 1.0625rem }
   h2, .search input, #settings select { font-size: 1rem }
   .search { order: 3; width: 100% }
   #groups { grid-template-columns: minmax(0, 1fr); gap: .75rem; margin-top: .75rem }
   #groups.waiting { grid-template-columns: minmax(0, 1fr) }
   .waiting nav { border: 0; padding: 0 }
-  .detail-pane { grid-template-columns: minmax(0, 1fr); gap: .75rem; padding: .5rem 0 .75rem .75rem }
+  .detail-pane { grid-template-columns: minmax(0, 1fr); gap: .75rem; padding: .5rem 0 .75rem; padding-inline-start: .75rem }
   #total, kbd { display: none }
 }
