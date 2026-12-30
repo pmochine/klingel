@@ -60,6 +60,14 @@ test('Matching paths on different machines have distinct IDs, edit targets and v
   assert.deepEqual(catalog(hidden)[0]?.projects.map(item => item.machine?.name), [undefined, 'North'])
 })
 
+test('Help shows usable examples of the machine option and separates descriptions', async t => {
+  const { env } = home(t)
+  const { stdout } = await cli(env, ['--help'])
+  assert.match(stdout, /\[--yes\]\s+find Git repositories/)
+  assert.match(stdout, /list --machine Workshop/)
+  assert.doesNotMatch(stdout, /^ +\w+ --machine/m)
+})
+
 test('The CLI resolves machine selectors before renaming, moving or hiding equal names', async t => {
   const { env, folder } = home(t)
   const file = join(folder, relative(homedir(), configPath))

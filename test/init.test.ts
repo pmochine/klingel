@@ -44,6 +44,20 @@ test('Planning only adds, keeps hand work and separates folders with the same na
   assert.deepEqual(plan(draft, found).additions, [])
 })
 
+test('Matching trees on different machines share a group but remain distinct projects', () => {
+  const local = { name: 'Shop', path: '~/code/Business/Shop' }
+  const settings = { machines: [{ name: 'North', host: 'winter' }], groups: [{ name: 'Business', projects: [local] }] }
+  const remote = { machine: 'North', home: '/sample' }
+  const found = ['/sample/code/Business/Shop']
+  const first = plan(settings, found, remote)
+  assert.equal(first.draft.groups.length, 1)
+  assert.deepEqual(first.draft.groups[0]!.projects, [local, { ...local, machine: 'North' }])
+  assert.deepEqual(plan(first.draft, found, remote).additions, [])
+  const other = plan({ ...settings, groups: [{ ...settings.groups[0]!, hidden: true }] }, found, remote)
+  assert.equal(other.draft.groups.length, 2)
+  assert.ok(!other.draft.groups[1]!.hidden)
+})
+
 test('Saving is atomic, private and never overwrites a changed or new file', t => {
   const { folder } = home(t)
   const directory = join(folder, 'settings')

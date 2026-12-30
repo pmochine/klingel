@@ -54,6 +54,8 @@ Try the demo with invented projects. It reads no configuration and runs no T3 co
 npx klingel --demo
 ```
 
+On a phone, tap **Business** first. Tap **Online shop** to see the question about a discount. Choose **All** for the full list.
+
 Then add your own projects and start the page.
 
 ```sh
@@ -94,7 +96,7 @@ Run `klingel edit`. Add a `machines` list alongside your existing `groups`. Each
 }
 ```
 
-Leave out `machine` for local projects. The same path on another computer is a separate project. Search the page by machine name, or use `--machine` with `list`, `path`, `open`, `rename`, `move`, `hide` and `show`. Use `--machine local` for this computer.
+Leave out `machine` for local projects. Matching folder trees can share a group. The same path on another computer is a separate project. Search the page by machine name, or use `--machine` with `list`, `path`, `open`, `rename`, `move`, `hide` and `show`. Use `--machine local` for this computer.
 
 ```sh
 klingel init --machine Workshop '~/code'

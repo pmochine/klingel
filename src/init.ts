@@ -47,11 +47,8 @@ export function findRepositories(root: string, maxFolders = scanLimit) {
   return { repositories, truncated, unreadable }
 }
 
-function groupFor(groups: GroupEntry[], folder: string, location: (project: ProjectEntry) => string | undefined) {
-  const holds = (group: GroupEntry) => group.projects.some(project => {
-    const path = location(project)
-    return path !== undefined && dirname(path) === folder
-  })
+function groupFor(groups: GroupEntry[], folder: string, sibling: (project: ProjectEntry, group: GroupEntry) => boolean) {
+  const holds = (group: GroupEntry) => group.projects.some(project => sibling(project, group))
   const base = basename(folder) || 'projects'
   const names = [base, `${basename(dirname(folder))}/${base}`]
   for (let number = 2; ; number++) {
@@ -81,9 +78,18 @@ export function plan(settings: Settings, repositories: string[], remote?: { mach
     const path = remote ? absolutePath(remote.home, repository) : canonical(repository)
     if (known.has(path)) continue
     known.add(path)
-    const group = groupFor(draft.groups, dirname(path), location)
+    const stored = shortPath(path, remote?.home)
+    const group = groupFor(draft.groups, dirname(path), (project, group) => {
+      const sameMachine = location(project)
+      if (sameMachine) return dirname(sameMachine) === dirname(path)
+      // Matching folder trees can share a visible group, even when their home folders differ.
+      if (group.hidden) return false
+      const other = projectPath(project.path, project.machine)
+      const portable = project.machine ? other : shortPath(other)
+      return dirname(portable) === dirname(stored) || dirname(other) === dirname(path)
+    })
     const name = basename(path)
-    group.projects.push({ name, path: shortPath(path, remote?.home), ...(remote && { machine: remote.machine }) })
+    group.projects.push({ name, path: stored, ...(remote && { machine: remote.machine }) })
     additions.push({ group: group.name, name, path })
   }
   return { draft, additions }

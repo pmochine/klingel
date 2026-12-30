@@ -529,6 +529,13 @@ function render() {
   }
   const required = projects.filter(project => project.state === 'needs_input').length
   const query = searchText(search.value.trim())
+  const matches = !query ? data.groups : data.groups.map(group => {
+    if (searchText(group.name).includes(query)) return group
+    return { name: group.name, projects: group.projects.filter(p =>
+      searchText(p.name).includes(query) || searchText(machineName(p)).includes(query)) }
+  })
+  const results = query && data.machines ? matches.flatMap(group => group.projects) : projects
+  const needed = results === projects ? required : results.filter(p => p.state === 'needs_input').length
   // The search shows matches from all groups, whichever view is chosen.
   const waiting = view === 'waiting' && !query
   const filtered = !waiting && (needsOnly || !!query)
@@ -538,17 +545,15 @@ function render() {
   element('total').textContent = counted('projects', projects.length)
   element('badge').hidden = !data.demo
   document.title = required ? '(' + digits(required) + ') ' + product : product
-  const unknown = projects.length > 0 && projects.every(project => project.state === null)
-  element('needed').textContent = unknown ? t('unknownStatus') : counted('need', required)
+  const unknown = results.length > 0 && results.every(project => project.state === null)
+  element('needed').textContent = unknown ? t('unknownStatus') : counted('need', needed)
   filter.disabled = unknown && !needsOnly
-  filter.dataset.active = String(required > 0)
+  filter.dataset.active = String(needed > 0)
   filter.setAttribute('aria-pressed', String(needsOnly))
   filter.title = t(needsOnly ? 'showAll' : 'filter')
   const sections = waiting && projects.length ? waitingView(data.groups) : []
-  if (!waiting) for (const group of data.groups) {
-    const match = !query || searchText(group.name).includes(query)
-    const visible = group.projects.filter(p => (!needsOnly || view === 'waiting' || p.state === 'needs_input')
-      && (match || searchText(p.name).includes(query) || searchText(machineName(p)).includes(query)))
+  if (!waiting) for (const group of matches) {
+    const visible = group.projects.filter(p => !needsOnly || view === 'waiting' || p.state === 'needs_input')
     if (visible.length || !filtered) sections.push(groupSection(group.name, visible, filtered))
   }
   groups.replaceChildren(...sections)

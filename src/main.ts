@@ -17,9 +17,10 @@ import { findProgram, install, uninstall } from './service.ts'
 const usage = 'Usage:\n' + [
   ['[--port <number>]', 'start the page on 127.0.0.1'],
   ['--demo', 'start with invented projects'],
-  ['init [--machine <name>] [folder...] [--yes]', 'find git repositories and add them'],
-  ['--machine <name>', 'select a machine for a project command (or local)'],
+  ['init [folder...] [--yes]', 'find Git repositories and add them'],
+  ['init --machine <name>', 'find repositories on a remote machine'],
   ['list [query] [--json]', 'projects and who is waiting'],
+  ['list --machine <name>', 'projects on one machine (or local)'],
   ['path <name>', 'folder of one project'],
   ['open <name> [--herdr]', 'open one project'],
   ['rename <name> <new name>', 'rename a project'],
@@ -30,7 +31,7 @@ const usage = 'Usage:\n' + [
   ['edit', 'print the configuration path and open $VISUAL or $EDITOR if set'],
   ['service install|uninstall', 'run at login (macOS)'],
   ['--version', ''],
-].map(([args, text]) => `  ${commandName} ${args!.padEnd(28)}${text}`.trimEnd()).join('\n')
+].map(([args, text]) => `  ${commandName} ${args!.padEnd(28)} ${text}`.trimEnd()).join('\n') + `\n\nUse --machine with init, list, path, open, rename, move, hide or show.\nExample: ${commandName} list --machine Workshop`
 
 class UsageError extends Error {}
 
