@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { label, readSettings, type GroupEntry, type ProjectEntry } from './config.ts'
+import { basename, dirname } from 'node:path'
+import { label, readSettings, type GroupEntry, type ProjectEntry, type Settings } from './config.ts'
 import { saveSettings } from './init.ts'
 import { configPath } from './meta.ts'
 
@@ -36,38 +37,77 @@ function lookup(groups: GroupEntry[], name: string, action: Action, groupOnly: b
     fold((project ?? group).name).includes(query)), name)
 }
 
+export class GroupConflict extends Error {}
+
+// A manually assembled group may have no single parent folder. Keep its original name then.
+function suggestion({ group, project }: Match) {
+  if (project) return basename(project.path) || project.name
+  if (group.initName) return group.initName
+  const parents = new Set(group.projects.map(item => dirname(item.path)))
+  const parent = parents.values().next().value
+  if (!parent || parents.size !== 1) return group.name
+  const folder = basename(parent)
+  if (!folder || folder === '~' || group.name.endsWith('/' + folder)) return group.name
+  return folder
+}
+
+export interface Changes {
+  name?: string
+  target?: GroupEntry
+  hidden?: boolean
+}
+
+/** Apply one edit to a draft. The CLI and page resolve their targets before calling this. */
+export function updateEntry(settings: Settings, match: Match, changes: Changes) {
+  const { group, project } = match
+  const entry = project ?? group
+  if (changes.name !== undefined) {
+    const original = suggestion(match)
+    const name = changes.name || original
+    if (!label(name)) throw new Error('Invalid name.')
+    if (!project) {
+      const conflict = settings.groups.find(other => other !== group && fold(other.name) === fold(name))
+      if (conflict) throw new GroupConflict(`Group "${conflict.name}" already exists.`)
+      if (name === original) delete group.initName
+      else group.initName = original
+    }
+    entry.name = name
+  }
+  if (changes.target && changes.target !== group) {
+    if (!project) throw new Error('Only projects can be moved.')
+    group.projects.splice(group.projects.indexOf(project), 1)
+    changes.target.projects.push(project)
+  }
+  if (changes.hidden === true) entry.hidden = true
+  if (changes.hidden === false) delete entry.hidden
+}
+
 export function change(action: Action, name: string, next = '', groupOnly = false, file = configPath) {
   if (!label(name) || ((action === 'rename' || action === 'move') && !label(next))) {
     throw new Error('Use a non-empty name without control characters.')
   }
   const { settings, raw } = readSettings(file)
   const { groups } = settings
-  const { group, project } = lookup(groups, name, action, groupOnly)
+  const match = lookup(groups, name, action, groupOnly)
+  const { group, project } = match
   const entry = project ?? group
   let message: string
+  const changes: Changes = {}
   if (action === 'rename') {
-    if (!project) {
-      const conflict = groups.find(other => other !== group && fold(other.name) === fold(next))
-      if (conflict) throw new Error(`Group "${conflict.name}" already exists.`)
-      group.initName ??= group.name
-      if (group.initName === next) delete group.initName
-    }
+    changes.name = next
     message = `Renamed "${entry.name}" to "${next}".`
-    entry.name = next
   } else if (action === 'move') {
-    if (!project) throw new Error('Only projects can be moved.')
     const matches = groups.filter(item => fold(item.name) === fold(next))
     const target = matches.length ? unique(matches.map(group => ({ group })), next).group : { name: next, projects: [] }
     if (target === group) return `"${entry.name}" is already in "${group.name}".`
     if (!matches.length) groups.push(target)
-    group.projects.splice(group.projects.indexOf(project), 1)
-    target.projects.push(project)
+    changes.target = target
     message = `Moved "${entry.name}" to "${target.name}".`
   } else {
-    if (action === 'hide') entry.hidden = true
-    else delete entry.hidden
-    message = `${action === 'hide' ? 'Hid' : 'Unhid'} "${entry.name}".`
+    changes.hidden = action === 'hide'
+    message = `${changes.hidden ? 'Hid' : 'Unhid'} "${entry.name}".`
   }
+  updateEntry(settings, match, changes)
   saveSettings(file, raw, settings)
   return message
 }

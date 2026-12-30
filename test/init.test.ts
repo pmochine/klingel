@@ -67,6 +67,7 @@ test('init previews without a terminal, writes with --yes and only adds afterwar
   const preview = await cli(env, ['init', 'code'])
   assert.equal(preview.code, 0, preview.stderr)
   assert.match(preview.stdout, /\+ shop  \(~\/code\/work\/shop\)[\s\S]*Preview only/)
+  assert.match(preview.stdout, /Suggested group and project names[\s\S]*work\n  \+ shop[\s\S]*Settings > Projects and groups[\s\S]*rename[\s\S]*Preview only/)
   assert.equal(existsSync(file), false)
   assert.equal((await cli(env, ['init', 'code', '--yes'])).code, 0)
   assert.equal(statSync(file).mode & 0o777, 0o600)

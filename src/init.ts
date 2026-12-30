@@ -140,12 +140,14 @@ export async function init(folders: string[], yes: boolean, file = configPath) {
     console.log(found.length ? 'Nothing new. All repositories are already listed.' : 'No git repositories found.')
     return
   }
+  console.log('Suggested group and project names')
   let group = ''
   for (const item of additions.toSorted((a, b) => a.group.localeCompare(b.group, 'en'))) {
     if (item.group !== group) console.log('\n' + (group = item.group))
     console.log(`  + ${item.name}  (${shortPath(item.path)})`)
   }
   console.log(`\n${additions.length} new ${additions.length === 1 ? 'project' : 'projects'} for ${shortPath(file)}`)
+  console.log(`Change names later in Settings > Projects and groups or with ${commandName} rename.`)
   if (!yes) {
     if (!process.stdin.isTTY) return console.log('Preview only. Run again with --yes to write.')
     if (!await confirm(raw === null ? 'Write this configuration?' : 'Add these to your configuration?')) {

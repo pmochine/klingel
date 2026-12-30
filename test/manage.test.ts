@@ -4,10 +4,28 @@ import { homedir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import test from 'node:test'
 import { catalog, readSettings } from '../src/config.ts'
+import { updateEntry } from '../src/manage.ts'
 import { configPath } from '../src/meta.ts'
 import { cli, home } from './helpers.ts'
 
 const config = (folder: string) => join(folder, relative(homedir(), configPath))
+
+test('An empty display name restores the folder or the original name of a mixed group', () => {
+  const project = { name: 'Cloud', path: '~/code/paper/cloud-kit' }
+  const group = { name: 'Studio', projects: [project] }
+  const mixed = { name: 'Mixed', projects: [{ name: 'West', path: '/west/a' }, { name: 'East', path: '/east/b' }] }
+  const empty = { name: 'New', projects: [] }
+  const settings = { groups: [group, mixed, empty] }
+  for (const item of settings.groups) {
+    updateEntry(settings, { group: item }, { name: 'Another' })
+    updateEntry(settings, { group: item }, { name: 'Again' })
+    updateEntry(settings, { group: item }, { name: '' })
+  }
+  assert.deepEqual(settings.groups.map(item => item.name), ['paper', 'Mixed', 'New'])
+  updateEntry(settings, { group, project }, { name: '', target: empty, hidden: true })
+  assert.deepEqual(empty.projects, [{ name: 'cloud-kit', path: '~/code/paper/cloud-kit', hidden: true }])
+  assert.deepEqual(group.projects, [])
+})
 
 test('Rename, move, hide and show survive init, including new siblings and custom fields', async t => {
   const { env, folder } = home(t)
