@@ -136,6 +136,18 @@ test('Only known IDs, short display names and visibility are accepted. Paths and
   assert.ok(!output().includes(initial.token))
 })
 
+test('A 1,024 byte JSON edit with a split UTF-8 character reaches the matching localhost origin', async t => {
+  const { query, host, sample, file } = await setup(t)
+  const local = host.replace('127.0.0.1', 'localhost')
+  const name = '雨'.repeat(120)
+  const text = JSON.stringify({ ...sample, name })
+  const start = ' '.repeat(99 - text.indexOf('雨')) + text
+  const body = start + ' '.repeat(1024 - Buffer.byteLength(start))
+  const result = await query(body, { Host: local, Origin: 'http://' + local }, 'POST', '/api/names', true)
+  assert.equal(result.code, 200)
+  assert.equal(readSettings(file).settings.groups[0]!.projects[0]!.name, name)
+})
+
 test('One edit can rename, move and hide. Duplicate names, reset, show, reload and later init keep the right entries', async t => {
   const { query, origin, initial, file, env, folder } = await setup(t)
   let current = initial

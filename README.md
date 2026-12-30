@@ -43,7 +43,7 @@ Unofficial. Not affiliated with or endorsed by T3 Tools, Inc.
 
 ## Install
 
-Try the demo with invented projects. It reads no configuration and runs no T3 commands.
+Try the demo with invented projects. It reads no configuration and runs no T3 commands. Demo edits stay in memory until the server stops.
 
 ```sh
 npx klingel --demo
@@ -72,9 +72,13 @@ To get the command `klingel`, install globally with `npm install -g klingel`.
 
 ## Where the names come from
 
-`init` takes the project name from its folder and the group name from the parent folder. For example, `~/code/studio/paper-kite` gives you **paper-kite** in **studio**. Chats keep their titles from T3 Code.
+Folder names are a starting point. `init` suggests the folder name for a project and the parent folder name for its group. It shows both before it writes.
 
-These commands edit the configuration and leave your folders in place. Running `init` again only adds new repositories.
+Rename any project or group on the local page under **Settings → Projects and groups**, or use `klingel rename`. Select a name to edit it, or focus it in the main list and press **F2**. Clear the name and save to restore the folder name.
+
+Pick a group to move a project. Use **Show in list** to hide or restore a project or group. Hidden entries stay in the editor. If everything is hidden, the page links straight to it.
+
+Only Klingel’s configuration changes. Your folders and T3 projects keep their names. Chats keep their titles from T3 Code. A later `init` only adds new repositories.
 
 | Command | What it does |
 | --- | --- |
@@ -112,7 +116,7 @@ Keep your existing `groups`. The empty list only makes the example complete.
 2. Run `tailscale serve --bg --https=8453 http://127.0.0.1:43110`.
 3. Open `https://my-machine.my-tailnet.ts.net:8453` on the phone. You can add it to the home screen.
 
-Requests that come through Tailscale can read the list. They cannot open windows on your computer. On the phone, tapping a project follows a link into the T3 Code app.
+An allowed Tailscale login can read the visible list and follow links into the T3 Code app. The name editor, hidden entries and window controls are available only on the local computer. See [Security](SECURITY.md).
 
 ## Configuration
 
@@ -135,7 +139,7 @@ Requests that come through Tailscale can read the list. They cannot open windows
 - A project needs `name` and an absolute `path` (`~/` works).
 - `order` sorts groups and projects. `hidden` removes a group or project, including other entries for the same folder.
 - Set `t3` to the T3 project ID to open a project without a chat from your phone.
-- When you rename a group, `initName` keeps the original name so new projects can join the same group.
+- When you rename a group, `initName` remembers its suggested name for future scans. If a group has no single parent folder, clearing its name restores the original group name.
 - With `"herdr": true`, a group or project can set `session`. A project can also set `workspace` by ID or label.
 - Set `"open": "herdr"` to open herdr on click. Set `"cmux": true` to bring the cmux window with that session to the front.
 
@@ -145,7 +149,7 @@ Requests that come through Tailscale can read the list. They cannot open windows
 - Chat titles are read from `t3`, held in memory and shown to you. No chat content is stored or logged. The log holds fixed messages only.
 - Your browser remembers the view, folded group names, language, mode and colors.
 - The server checks `Host` and `Origin` and sends a strict content security policy. It runs commands without a shell and limits their time and output.
-- Anyone who can run programs on your computer can read the list. It is meant for a single-user machine.
+- Anyone who can run programs on your computer can read and edit the list. It is meant for a single-user machine.
 
 ## Limits
 
