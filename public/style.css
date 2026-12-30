@@ -473,9 +473,14 @@ footer { margin-top: 3rem; text-align: center; font-size: .6875rem; color: var(-
 @media (max-width: 64rem) { #groups { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
 @media (max-width: 44rem) {
   body { font-size: .9375rem }
-  header { flex-wrap: wrap; padding: 0 .25rem }
+  header { flex-wrap: wrap; padding: 0 .25rem; container-type: inline-size }
   :root:not(:lang(en)) .brand { gap: .5rem }
   :root:not(:lang(en)) #views button { padding-inline: .375rem }
+  /* Tighten only the demo header when the system font needs more room. */
+  @container (width < 44ex) {
+    .brand:has(#badge:not([hidden])) { gap: .375rem }
+    .brand:has(#badge:not([hidden])) + #views button { padding-inline: .25rem }
+  }
   h1 { font-size: 1.0625rem }
   h2, .search input, #settings select { font-size: 1rem }
   .search { order: 3; width: 100% }

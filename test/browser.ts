@@ -72,6 +72,10 @@ async function context(browser: Browser, target: string, options: BrowserContext
     return route.abort()
   })
   const page = await created.newPage()
+  // The desktop Safari preset sets the user agent but keeps the host platform on Linux.
+  if (options.userAgent?.includes('Macintosh')) {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'MacIntel' }))
+  }
   page.setDefaultTimeout(5_000)
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
   page.on('pageerror', error => errors.push(error.message))
@@ -301,9 +305,12 @@ async function checkUpdates(browser: Browser) {
 async function checkOpeningAndSetup(browser: Browser) {
   const errors: string[] = []
   const desktop = await context(browser, origin, { viewport: { width: 1440, height: 900 } }, errors)
-  await desktop.page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'Linux x86_64' }))
+  if (process.platform !== 'linux') {
+    await desktop.page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'Linux x86_64' }))
+  }
   await desktop.page.goto(origin)
   await desktop.page.locator('#view-all').click()
+  assert.equal(await desktop.page.locator('.row').first().getAttribute('href'), 'https://app.t3.codes/threads/sample/sample-0-0')
   const empty = desktop.page.locator('.row').filter({ hasText: 'stencil' })
   assert.equal(await empty.getAttribute('href'), null)
   opened.length = 0
