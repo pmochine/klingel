@@ -113,6 +113,12 @@ async function connectT3(port: number | undefined, purpose: 'import' | 'linked',
     throw new Error('T3 Code could not start a read-only MCP session.')
   }
 
+  let retry = false
+  function restore() {
+    retry = false
+    ready = initialize().catch(error => { retry = true; throw error })
+  }
+
   async function call(name: Tool, args: object, abort: AbortSignal, budget?: Budget) {
     const invoke = () => rpc('tools/call', { name, arguments: args }, abort, budget)
     const previous = ready
@@ -123,7 +129,7 @@ async function connectT3(port: number | undefined, purpose: 'import' | 'linked',
         if (abort.aborted || !record(error) || error.status !== 404) throw error
         // A restart forgets the MCP session. Concurrent calls share one new
         // handshake with the existing grant and each retry a read only once.
-        if (ready === previous) ready = initialize().catch(() => { approval = true; expired() })
+        if (ready === previous) restore()
         await ready
         if (approval) throw invalid()
         return invoke()
@@ -141,7 +147,7 @@ async function connectT3(port: number | undefined, purpose: 'import' | 'linked',
         expired()
       }
       if (approval) throw new SourceError('approval')
-      if (name === 't3_thread_list' && error instanceof TransportError) throw new SourceError('disconnected')
+      if (name === 't3_thread_list' && (retry || error instanceof TransportError)) throw new SourceError('disconnected')
     }
     throw invalid()
   }
@@ -203,6 +209,7 @@ async function connectT3(port: number | undefined, purpose: 'import' | 'linked',
   // Read only the projects visible in Klingel. T3 limits history reads to two.
   async function read(machine: LinkedMachine, projects: Map<string, string>, cancel: AbortSignal): Promise<Batch> {
     const abort = AbortSignal.any([signal, cancel, AbortSignal.timeout(batchTimeout)])
+    if (retry && !approval && !abort.aborted && projects.size) restore()
     const batch = { bytes: 8 * 1024 * 1024 }
     const result: Batch = new Map()
     const queue = projects.entries()

@@ -214,6 +214,31 @@ test('A linked batch deadline omits unfinished reads without losing complete one
   assert.equal(typeof result.get('/examples/Prints'), 'object')
 })
 
+test('Two slow linked histories cannot keep the next project waiting across polls', async t => {
+  const { login, settings } = await peer(t)
+  const session = await login()
+  settings.mode = 'busy'
+  const timeout = AbortSignal.timeout.bind(AbortSignal)
+  t.mock.method(AbortSignal, 'timeout', (ms: number) => timeout(ms === 12_000 ? 350 : ms))
+  let now = 0
+  const remotes = createRemotes(undefined, () => now, session)
+  const projects = ['2', '3', '1'].map(id => ({
+    name: 'Print ' + id, path: '/examples/' + id, machine: machine.name, t3: 'art:' + id,
+  }))
+  const groups = catalog({ machines: [machine], groups: [{ name: 'Art', projects }] })
+  const { samples } = remotes.configure(groups).get(machine.name)!
+  await remotes.refresh()
+  for (now = 30_000; now <= 45_000; now += 15_000) {
+    await remotes.refresh()
+    const fast = samples.get('/examples/1')!
+    assert.equal(fast.value?.state, 'needs_input')
+    assert.equal(fast.asOf, now)
+  }
+  settings.mode = 'online'
+  await remotes.refresh()
+  assert.ok([...samples.values()].every(item => item.asOf === now))
+})
+
 test('Malformed or oversized linked data never disconnects the other project', async t => {
   const { login, settings } = await peer(t)
   const session = await login()
@@ -271,7 +296,21 @@ test('Parallel linked reads share one fresh MCP session after a server restart',
   assert.equal(settings.revoked, 1)
 })
 
-for (const mode of ['revoked', 'cannot restore', 'lost']) {
+test('A temporary 503 during a shared handshake retries next poll with the same grant', async t => {
+  const { login, settings } = await peer(t)
+  const session = await login()
+  const read = () => session.current!.read(machine, folders, new AbortController().signal)
+  settings.mode = 'cannot restore'
+  assert.deepEqual([...(await read()).values()], ['disconnected', 'disconnected'])
+  assert.equal(settings.initialized, 2)
+  settings.mode = 'online'
+  assert.ok([...(await read()).values()].every(item => typeof item === 'object'))
+  assert.equal(settings.initialized, 3)
+  assert.equal(settings.signed, 1)
+  assert.equal(settings.exchanges, 1)
+})
+
+for (const mode of ['revoked', 'lost']) {
   test('A linked grant needs approval after ' + mode + ' access, without repeated sign-ins', async t => {
     const { login, settings } = await peer(t)
     const session = await login()

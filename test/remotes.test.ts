@@ -87,6 +87,26 @@ test('Four stalled first reads back off and give the other sixteen machines the 
   assert.equal(calls[16], 'desk-0' + path)
 })
 
+test('A stalled SSH project gets retried after healthy projects on every subsequent poll', async () => {
+  let now = 0
+  let stuck = true
+  const remotes = createRemotes(async (_, paths) => {
+    const index = stuck ? paths.indexOf(path) : paths.length
+    if (!index) return new Map([[path, 'unreachable' as const]])
+    return new Map(paths.slice(0, index).map(folder => [folder, parseThreads([])]))
+  }, () => now)
+  const { samples } = remotes.configure(catalog(fleet(1))).get('Desk 0')!
+  await remotes.refresh()
+  assert.equal(samples.get(path)!.failed, 'unreachable')
+  for (now = 30_000; now <= 75_000; now += 15_000) {
+    await remotes.refresh()
+    assert.equal(samples.get(path + '-book')!.asOf, now)
+  }
+  stuck = false
+  await remotes.refresh()
+  assert.equal(samples.get(path)!.asOf, now)
+})
+
 test('Outages keep the last good data across edits, retry less often, then recover independently', async () => {
   const settings = fleet(2)
   let now = 0

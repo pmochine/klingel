@@ -73,7 +73,16 @@ export function createRemotes(read = readMachine, now = Date.now, session?: T3Se
     if (signal.aborted) return
     // A deadline on one drive must not starve the rest of the machine.
     if (results && results.size < remote.samples.size) {
-      for (const path of results.keys()) {
+      // Two linked reads or one SSH read can be in flight at the deadline.
+      const batch = results
+      const waiting = [...remote.ids.keys()].filter(path => !batch.has(path)).slice(0, remote.machine.via === 't3' ? 2 : 1)
+      if (!batch.size) for (const path of waiting) batch.set(path, 'unreachable')
+      const rotate = [...batch.keys()]
+      // Retry a known stall behind healthy reads. A new interruption still gets first turn.
+      if ([...batch.values()].some(item => typeof item !== 'string')) {
+        rotate.push(...waiting.filter(path => remote.samples.get(path)?.failed === 'unreachable'))
+      }
+      for (const path of rotate) {
         const id = remote.ids.get(path)!
         remote.ids.delete(path)
         remote.ids.set(path, id)

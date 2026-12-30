@@ -140,10 +140,10 @@ export async function peer(t: TestContext) {
     assert.equal(name, 't3_thread_list')
     assert.equal(args.environmentId, 'store:1')
     assert.equal(args.excludeLocalSubagents, true)
-    assert.ok(['art:1', 'art:2'].includes(args.projectId))
+    assert.ok(['art:1', 'art:2', 'art:3'].includes(args.projectId))
     if (settings.mode === 'revoked') return json({}, 401)
     if (settings.mode === 'lost' || ((settings.mode === 'restart' || settings.mode === 'cannot restore') && settings.initialized === 1)) return json({}, 404)
-    if (settings.mode === 'busy' && args.projectId === 'art:2') return
+    if (settings.mode === 'busy' && args.projectId !== 'art:1') return
     if (settings.mode === 'partial outage' && args.projectId === 'art:2') return
     if (settings.mode === 'offline' || settings.mode === 'partial outage') return json({ error: 'invented-private-diagnostic' }, 503)
     if (settings.mode === 'large project' && args.projectId === 'art:2') {
