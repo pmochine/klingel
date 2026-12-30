@@ -171,9 +171,10 @@ function guard(link, project) {
     opening.add(project.id)
     try {
       const result = await fetch('/api/connected/' + project.id, { signal: AbortSignal.timeout(3000) })
-      if (!link.isConnected || link.closest('dialog:not([open])')) return
-      if (result.status === 409) return unavailable(link, project)
       if (!result.ok) throw new Error('Unavailable')
+      const status = await result.json()
+      if (!link.isConnected || link.closest('dialog:not([open])')) return
+      if (status.connected !== true) return unavailable(link, project)
       location.assign(link.href)
     } catch {
       showToast(project.name, 'T3 Code', true)
@@ -472,9 +473,14 @@ function waitingView(all) {
     lane.className = 'lane'
     const heading = document.createElement('h2')
     heading.dataset.state = state
-    heading.append((state === 'notConnected' ? t(state) : stateName(state)) + ' ', span('amount', digits(members.length)))
+    // Match the project counts in All and in the detail under each group.
+    // Quiet is the catch-all for groups, including groups with no projects.
+    const count = state === 'quiet' ? members.length : members.reduce((sum, group) =>
+      sum + group.projects.filter(p => state === 'notConnected' ? offline(p) : p.state === state).length, 0)
+    const incomplete = !members.length && all.some(group => group.projects.some(p => p.state === null))
+    heading.append((state === 'notConnected' ? t(state) : stateName(state)) + ' ', span('amount', incomplete ? '?' : digits(count)))
     lane.append(heading)
-    if (!members.length) lane.append(span('vacant', t('answered')))
+    if (!members.length) lane.append(span('vacant', t(incomplete ? 'unknownStatus' : 'answered')))
     for (const group of members) {
       lane.append(laneRow(group))
       if (narrow.matches && group === chosen) lane.append(groupDetail(group))
@@ -591,7 +597,7 @@ function render() {
   element('total').textContent = counted('projects', projects.length)
   element('badge').hidden = !data.demo
   document.title = required ? '(' + digits(required) + ') ' + product : product
-  const unknown = results.length > 0 && results.every(project => project.state === null)
+  const unknown = results.length > 0 && (results.every(project => project.state === null) || (!needed && results.some(offline)))
   element('needed').textContent = unknown ? t('unknownStatus') : counted('need', needed)
   filter.disabled = unknown && !needsOnly
   filter.dataset.active = String(needed > 0)

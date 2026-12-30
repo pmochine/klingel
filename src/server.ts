@@ -194,7 +194,8 @@ export async function serve({ live, port, demo = false, log = logger(), open, li
       const check = /^\/api\/connected\/([0-9a-f]{20})$/.exec(path)
       if (check && !demo) {
         if (request.headers['sec-fetch-site'] === 'cross-site') return send(403, 'Access denied')
-        return send(await overview.connected(check[1]!) ? 200 : 409, '')
+        const connected = await overview.connected(check[1]!)
+        return send(200, JSON.stringify({ connected }), 'application/json; charset=utf-8')
       }
       if (path === '/api/projects') {
         if (request.headers['sec-fetch-site'] === 'cross-site') return send(403, 'Access denied')

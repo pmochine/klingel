@@ -32,13 +32,14 @@ test('A disk disappears between polls. Neither the page nor CLI can open, even w
   configure({ ...settings, port: Number(new URL(origin).port) })
   const before = (await settled(origin)).data.groups[0].projects[0]
   assert.equal(before.state, 'needs_input')
-  assert.equal((await fetch(origin + '/api/connected/' + before.id)).status, 200)
+  const check = async () => (await (await fetch(origin + '/api/connected/' + before.id)).json()).connected
+  assert.equal(await check(), true)
   renameSync(disk, disk + ' unplugged')
   const post = () => fetch(origin + '/api/open', {
     method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' },
     body: JSON.stringify({ id: before.id, target: 't3' }),
   })
-  assert.equal((await fetch(origin + '/api/connected/' + before.id)).status, 409)
+  assert.equal(await check(), false)
   assert.ok([403, 409].includes((await post()).status))
   const offline = (await settled(origin)).data.groups[0].projects[0]
   assert.equal(offline.state, null)

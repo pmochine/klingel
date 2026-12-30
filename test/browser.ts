@@ -5,6 +5,7 @@ import type { Browser, BrowserContextOptions, Page } from 'playwright'
 import { demo } from '../src/demo.ts'
 import { fixed } from '../src/live.ts'
 import { serve } from '../src/server.ts'
+import { checkDisks, diskExample } from './browser-disks.ts'
 import { checkMachines, machineExample } from './browser-machines.ts'
 import { editByKeyboard, editByTouch } from './editing.ts'
 import { example } from './example.ts'
@@ -200,6 +201,20 @@ async function inspect(browser: Browser, width: number, colorScheme: 'dark' | 'l
     machines.closeAllConnections()
   }
 
+  const disk = diskExample(mobile)
+  const mounted = await serve({ live: disk.live, port: 0, open: async () => { throw new Error('Unexpected window') } })
+  try {
+    const url = addressOf(mounted)
+    const trial = await context(browser, url, options, errors)
+    await checkDisks(trial.page, url, disk, mobile)
+    await checkLayout(trial.page, touch)
+    await trial.created.close()
+  } finally {
+    mounted.close()
+    mounted.closeAllConnections()
+    disk.remove()
+  }
+
   // Demo and the empty state.
   const demoOrigin = addressOf(demoServer)
   const shown = await context(browser, demoOrigin, options, errors)
@@ -229,7 +244,7 @@ async function inspect(browser: Browser, width: number, colorScheme: 'dark' | 'l
   await screenshot(blank.page, 'empty')
   await blank.created.close()
   assert.deepEqual(errors, [])
-  console.log(label + ': both views, search, keyboard, focus, links, touch targets, no overflow, demo, empty, no console errors')
+  console.log(label + ': both views, search, keyboard, focus, links, unplug and reconnect, touch targets, no overflow, demo, empty, no console errors')
 }
 
 async function checkUpdates(browser: Browser) {
