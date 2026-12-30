@@ -1,9 +1,9 @@
 import { setTimeout as delay } from 'node:timers/promises'
+import { draftLink, threadLink } from '../public/links.js'
 import { catalog, fold, machineFor, readSettings, record, type Settings } from './config.ts'
 import { readSession } from './herdr.ts'
-import { fixed } from './live.ts'
 import { defaultPort, initCommand } from './meta.ts'
-import { openProject, type Open, type Place } from './open.ts'
+import { headless, openLink, openProject, type Open, type Place } from './open.ts'
 import { createOverview, projectId, type Overview, type ProjectView } from './overview.ts'
 import { shortPath } from './paths.ts'
 import { readThreads } from './threads.ts'
@@ -28,9 +28,10 @@ export function describe(rows: Row[]) {
   for (const row of rows) {
     if (row.group !== group) lines.push((lines.length ? '\n' : '') + (group = row.group))
     const machine = row.machine ? ' · ' + row.machine : ''
+    const pending = row.machine && row.t3.status === 'pending' ? ' · checking' : ''
     const old = row.machine && row.t3.status === 'stale' ? ' · stale' : ''
     const offline = row.machine && row.t3.status === 'unavailable' ? ' · offline' : ''
-    lines.push(`  ${row.name}${machine} · ${row.state ? words[row.state] : 'unknown'}${old}${offline} · ${row.machine ? row.path : shortPath(row.path)}`)
+    lines.push(`  ${row.name}${machine} · ${row.state ? words[row.state] : 'unknown'}${old}${offline}${pending} · ${row.machine ? row.path : shortPath(row.path)}`)
     for (const thread of row.threads) lines.push(`    chat "${thread.title}" · ${thread.id}`)
   }
   return lines.join('\n')
@@ -46,14 +47,15 @@ export function collect(settings: Settings, data: Overview): Row[] {
 }
 
 /** The state of a running server, or null if there is none to ask. */
-async function fromServer(port: number): Promise<Overview | null> {
+async function fromServer(port: number, ready: (data: Overview) => boolean): Promise<Overview | null> {
   try {
     for (let round = 0; ; round++) {
-      const response = await fetch(`http://127.0.0.1:${port}/api/projects`, { signal: AbortSignal.timeout(5_000) })
+      const response = await fetch(`http://127.0.0.1:${port}/api/projects`, { signal: AbortSignal.timeout(5_000), redirect: 'error' })
+      if (!response.ok) return null
       const data: unknown = await response.json()
       if (!record(data) || data.version !== 1 || data.demo !== false || !Array.isArray(data.groups)) return null
-      // A list waits for fresh data.
-      if (!data.refreshing || round === 40) return data as unknown as Overview
+      const view = data as unknown as Overview
+      if (!view.refreshing || ready(view) || round === 40) return view
       await delay(500)
     }
   } catch {
@@ -67,6 +69,62 @@ export interface CommandOptions {
   herdr?: boolean
   settings?: Settings
   open?: Open
+  openLink?: (link: string) => Promise<void>
+  linksOnly?: boolean
+}
+
+async function list(settings: Settings, selected?: string) {
+  const machine = selected === undefined ? undefined : machineFor(settings, selected)?.name
+  const match = (row: ProjectView) => selected === undefined || row.machine === machine
+  const deadline = Date.now() + 2_000
+  const ready = (data: Overview) => {
+    if (!settings.machines?.length || (data.localRefreshing && !machine)) return false
+    if (!machine && Date.now() >= deadline) return true
+    return data.groups.every(group => group.projects.every(row => !match(row) || row.t3.status !== 'pending'))
+  }
+  let data = await fromServer(settings.port ?? defaultPort, ready)
+  if (!data) {
+    const groups = catalog(settings).map(group => ({
+      ...group, projects: group.projects.filter(row => selected === undefined || row.machine?.name === machine),
+    }))
+    const overview = createOverview(groups)
+    const reading = overview.refresh()
+    if (selected === undefined && settings.machines?.length) {
+      // A slow remote must not hold up the local list.
+      await Promise.all([overview.refreshLocal(), Promise.race([reading, delay(2_000, undefined, { ref: false })])])
+    } else await reading
+    data = overview.snapshot()
+    overview.stop()
+  }
+  return collect(settings, data).filter(match)
+}
+
+const hint = 'If T3 Code does not know this machine, add it in Settings > Environments.'
+
+async function openByLink(settings: Settings, id: string, machine: string | undefined, options: CommandOptions) {
+  const find = (data: Overview) => data.groups.flatMap(group => group.projects).find(row => row.id === id)
+  const cached = await fromServer(settings.port ?? defaultPort, data => find(data)?.t3.status !== 'pending')
+  let row = cached && find(cached)
+  if (!row) {
+    // Read siblings in the same batch. Their links can supply this machine's environment ID.
+    const groups = catalog(settings).map(group => ({
+      ...group, projects: group.projects.filter(project => project.machine?.name === machine),
+    }))
+    const overview = createOverview(groups)
+    await overview.refresh()
+    row = find(overview.snapshot())
+  }
+  if (!row) throw new Error('Project no longer listed.')
+  const threads = row.threads.toSorted((a, b) => Number(b.state === 'needs_input') - Number(a.state === 'needs_input'))
+  const link = threads.length ? threads.map(thread => threadLink(thread.link, thread.id, true)).find(Boolean) : draftLink(row.draft)
+  if (!link) throw new Error(`Could not open ${row.name}. No chat or draft link is available. ${hint}`)
+  if (options.linksOnly ?? (!options.openLink && headless())) return `Open on your laptop: ${link}\n${hint}`
+  try {
+    await (options.openLink ?? openLink)(link)
+  } catch {
+    throw new Error(`Could not open ${row.name} in T3 Code. ${hint}`)
+  }
+  return `Opening ${row.name} in T3 Code. ${hint}`
 }
 
 export async function command(name: 'list' | 'path' | 'open', text: string, options: CommandOptions = {}) {
@@ -78,13 +136,7 @@ export async function command(name: 'list' | 'path' | 'open', text: string, opti
   const none = () => new Error(`No project matches "${text}".`)
 
   if (name === 'list') {
-    let data = await fromServer(settings.port ?? defaultPort)
-    if (!data) {
-      const { overview } = fixed(settings)()
-      await overview.refresh()
-      data = overview.snapshot()
-    }
-    const all = collect(settings, data).filter(row => options.machine === undefined || row.machine === machine)
+    const all = await list(settings, options.machine)
     const rows = text ? find(all, text) : all
     if (!rows.length) throw none()
     return options.json ? JSON.stringify(rows, null, 2) : describe(rows)
@@ -96,7 +148,11 @@ export async function command(name: 'list' | 'path' | 'open', text: string, opti
   const [project] = matching
   if (name === 'path') return project!.path
 
-  if (project!.machine) throw new Error('Remote projects need a T3 Code environment link.')
+  if (project!.machine && options.herdr) throw new Error('herdr is only available for local projects.')
+  if (project!.machine || (!options.herdr && project!.opens === 't3' && !options.open && (options.linksOnly ?? headless()))) {
+    const machine = project!.machine?.name
+    return openByLink(settings, projectId(project!.path, machine), machine, options)
+  }
   if (options.herdr && !settings.herdr) throw new Error('herdr is not enabled. Set "herdr": true in the configuration.')
   const place: Place = options.herdr ? 'herdr' : project!.opens
   let target = { path: project!.path }

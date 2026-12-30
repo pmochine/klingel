@@ -16,6 +16,8 @@ export interface Live {
 
 export interface Snapshot extends Overview {
   demo: boolean
+  machines?: boolean
+  linksOnly?: boolean
   canEdit: boolean
   editRevision?: string
   herdr: boolean

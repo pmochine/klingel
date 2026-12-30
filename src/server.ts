@@ -8,7 +8,7 @@ import { logger, type Log } from './log.ts'
 import { GroupConflict } from './manage.ts'
 import { defaultPort, fillNames, initCommand } from './meta.ts'
 import { editNames, names, revision } from './names.ts'
-import { openProject, type Open } from './open.ts'
+import { headless, openProject, type Open } from './open.ts'
 
 const assets = new Map([
   ['/', 'text/html; charset=utf-8'],
@@ -115,9 +115,10 @@ export interface ServeOptions {
   demo?: boolean
   log?: Log
   open?: Open
+  linksOnly?: boolean
 }
 
-export async function serve({ live, port, demo = false, log = logger(), open }: ServeOptions) {
+export async function serve({ live, port, demo = false, log = logger(), open, linksOnly = !open && headless() }: ServeOptions) {
   const files = new Map<string, Buffer>()
   const token = randomBytes(32).toString('base64url')
   const server = createServer({
@@ -172,6 +173,7 @@ export async function serve({ live, port, demo = false, log = logger(), open }: 
         const order = await readOrder(request)
         const target = order && (order.place === 't3' || settings.herdr) && overview.locate(order.id)
         if (!order || !target) return send(400, 'Unknown project')
+        if (linksOnly) return send(403, 'No desktop')
         try {
           await (open ?? ((place, to) => openProject(place, to, { cmux: settings.cmux })))(order.place, target)
           return send(200, 'Opened')
@@ -194,6 +196,8 @@ export async function serve({ live, port, demo = false, log = logger(), open }: 
         const snapshot: Snapshot = {
           ...data, demo, canEdit, editRevision: canEdit ? revision(settings) : undefined,
           herdr: settings.herdr === true, configError,
+          ...(settings.machines?.length ? { machines: true } : {}),
+          ...(linksOnly && !demo ? { linksOnly: true } : {}),
           setup: anyVisible || canRestore ? null : initCommand,
         }
         return send(200, JSON.stringify(snapshot), 'application/json; charset=utf-8')
