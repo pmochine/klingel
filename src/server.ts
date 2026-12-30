@@ -1,10 +1,13 @@
+import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createServer, type IncomingMessage } from 'node:http'
 import { languages } from '../public/languages.js'
 import { record, type Settings } from './config.ts'
 import type { Live, Snapshot } from './live.ts'
 import { logger, type Log } from './log.ts'
+import { GroupConflict } from './manage.ts'
 import { defaultPort, fillNames, initCommand } from './meta.ts'
+import { editNames, names, revision } from './names.ts'
 import { openProject, type Open } from './open.ts'
 
 const assets = new Map([
@@ -52,6 +55,38 @@ function allowed(request: IncomingMessage, settings: Settings) {
     && login?.length === 1 && settings.allowedLogins?.includes(login[0]!)
 }
 
+// The editor includes hidden names. It is only available to the direct loopback page.
+function mayEdit(request: IncomingMessage, state: Live, demo: boolean) {
+  const fields = request.headersDistinct
+  const host = fields.host?.[0]
+  const port = request.socket.localPort
+  const suffix = port === 80 ? '' : ':' + port
+  if (state.configError || state.editor?.memory !== demo || proxied(request)) return false
+  if (fields.host?.length !== 1 || (host !== '127.0.0.1' + suffix && host !== 'localhost' + suffix)) return false
+  const site = fields['sec-fetch-site']
+  if (site && (site.length !== 1 || site[0] !== 'same-origin')) return false
+  const origin = fields.origin
+  if (!origin) return request.method === 'GET'
+  return origin.length === 1 && origin[0] === 'http://' + host
+}
+
+const editLimit = 1024
+async function readEdit(request: IncomingMessage) {
+  const chunks: Buffer[] = []
+  let size = 0
+  if (Number(request.headers['content-length']) > editLimit) return { tooLarge: true } as const
+  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+    size += chunk.length
+    if (size > editLimit) return { tooLarge: true } as const
+    chunks.push(chunk)
+  }
+  try {
+    const value: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)))
+    if (record(value)) return { value }
+  } catch { /* Invalid JSON or UTF-8. */ }
+  return null
+}
+
 // Opening windows works only from this page on the machine itself, never through a proxy or another site.
 function mayOpen(request: IncomingMessage) {
   return !proxied(request) && request.headers.origin === 'http://' + request.headers.host
@@ -83,6 +118,7 @@ export interface ServeOptions {
 
 export async function serve({ live, port, demo = false, log = logger(), open }: ServeOptions) {
   const files = new Map<string, Buffer>()
+  const token = randomBytes(32).toString('base64url')
   const server = createServer({
     requireHostHeader: false, headersTimeout: 5_000, requestTimeout: 10_000,
   }, async (request, response) => {
@@ -91,8 +127,44 @@ export async function serve({ live, port, demo = false, log = logger(), open }: 
       response.end(request.method === 'HEAD' ? undefined : data)
     }
     try {
-      const { settings, overview, configError } = live()
+      const state = live()
+      const { settings, overview, configError } = state
       if (!allowed(request, settings)) return send(403, 'Access denied')
+      if (request.url === '/api/names') {
+        if (request.method !== 'GET' && request.method !== 'POST') {
+          response.setHeader('Allow', 'GET, POST')
+          return send(405, 'Method not allowed')
+        }
+        if (!mayEdit(request, state, demo) || !state.editor) return send(403, 'Access denied')
+        const json = 'application/json; charset=utf-8'
+        if (request.method === 'GET') return send(200, JSON.stringify(names(settings, token)), json)
+        const fields = request.headersDistinct
+        const proof = fields['x-edit-token']
+        if (proof?.length !== 1 || proof[0] !== token) return send(403, 'Access denied')
+        const type = fields['content-type']
+        if (type?.length !== 1 || type[0] !== 'application/json' || fields['content-encoding']) {
+          return send(415, 'Expected JSON')
+        }
+        const body = await readEdit(request)
+        if (!body) return send(400, 'Invalid edit')
+        if (body.tooLarge) {
+          response.setHeader('Connection', 'close')
+          return send(413, 'Edit too large')
+        }
+        // The file or access rules can change while the body arrives.
+        const current = live()
+        if (!allowed(request, current.settings) || !mayEdit(request, current, demo)) return send(403, 'Access denied')
+        if (current.settings !== settings || body.value.revision !== revision(settings)) return send(409, 'Changed')
+        try {
+          const edit = editNames(settings, body.value)
+          if (!edit) return send(400, 'Invalid edit')
+          state.editor.save(edit.draft)
+          return send(200, JSON.stringify({ ...names(live().settings, token), savedId: edit.id }), json)
+        } catch (error) {
+          if (error instanceof GroupConflict) return send(422, 'Group name in use')
+          throw error
+        }
+      }
       if (request.method === 'POST' && request.url === '/api/open') {
         // The demo opens nothing, its chats live inside the page.
         if (demo || !mayOpen(request)) return send(403, 'Access denied')
@@ -115,8 +187,10 @@ export async function serve({ live, port, demo = false, log = logger(), open }: 
       if (path === '/api/projects') {
         if (request.headers['sec-fetch-site'] === 'cross-site') return send(403, 'Access denied')
         const data = await overview.get()
+        const canEdit = mayEdit(request, state, demo)
         const snapshot: Snapshot = {
-          ...data, demo, herdr: settings.herdr === true, configError,
+          ...data, demo, canEdit, editRevision: canEdit ? revision(settings) : undefined,
+          herdr: settings.herdr === true, configError,
           setup: data.groups.some(group => group.projects.length) ? null : initCommand,
         }
         return send(200, JSON.stringify(snapshot), 'application/json; charset=utf-8')

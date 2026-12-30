@@ -1,6 +1,7 @@
 import { statSync } from 'node:fs'
 import { catalog, readSettings, type Settings } from './config.ts'
 import { readSession } from './herdr.ts'
+import { saveSettings } from './init.ts'
 import type { Log } from './log.ts'
 import { createOverview, type Overview } from './overview.ts'
 import { readThreads } from './threads.ts'
@@ -9,10 +10,13 @@ export interface Live {
   settings: Settings
   overview: ReturnType<typeof createOverview>
   configError: boolean
+  editor?: { memory: boolean, save: (draft: Settings) => void }
 }
 
 export interface Snapshot extends Overview {
   demo: boolean
+  canEdit: boolean
+  editRevision?: string
   herdr: boolean
   configError: boolean
   /** Command to show while there are no projects. */
@@ -30,14 +34,21 @@ export function watched(file: string, log: Log): () => Live {
     const stats = statSync(file, { throwIfNoEntry: false })
     return stats ? `${stats.mtimeMs}:${stats.size}:${stats.ino}` : ''
   }
+  function load(): Live {
+    const { settings, raw } = readSettings(file)
+    return {
+      ...fixed(settings)(),
+      editor: { memory: false, save: draft => saveSettings(file, raw, draft) },
+    }
+  }
   let seen = stamp()
-  let live = fixed(readSettings(file).settings)()
+  let live = load()
   return () => {
     const next = stamp()
     if (next !== seen) {
       seen = next
       try {
-        live = fixed(readSettings(file).settings)()
+        live = load()
       } catch {
         log('config')
         live = { ...live, configError: true }

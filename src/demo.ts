@@ -1,3 +1,4 @@
+import { basename } from 'node:path'
 import { catalog, type Settings } from './config.ts'
 import type { Workspace } from './herdr.ts'
 import type { Live } from './live.ts'
@@ -43,13 +44,13 @@ export function demo(now = Date.now): Live {
     herdr: true,
     groups: Object.entries(sample).map(([name, projects]) => ({
       name, session: name,
-      projects: Object.keys(projects).map(project => ({ name: project, path: '/demo/' + project })),
+      projects: Object.keys(projects).map(project => ({ name: project, session: name, path: `/demo/${name}/${project}` })),
     })),
   }
   const chats = new Map(Object.values(sample).flatMap(projects => Object.entries(projects)))
-  const overview = createOverview(catalog(settings), {
-    async readThreads(path) {
-      const project = path.slice('/demo/'.length)
+  const sources = {
+    async readThreads(path: string) {
+      const project = basename(path)
       return parseThreads((chats.get(project) ?? []).map((item, index) => ({
         threadId: `${project}-${index}`,
         title: item.title,
@@ -62,11 +63,21 @@ export function demo(now = Date.now): Live {
       })))
     },
     // Only herdr reports "to review", so the demo pretends to have it.
-    async readSession(name): Promise<Workspace[]> {
+    async readSession(name: string): Promise<Workspace[]> {
       return Object.entries(sample[name] ?? {})
         .filter(([, list]) => list.some(item => item.state === 'to_review'))
-        .map(([project]) => ({ id: project, label: project, paths: ['/demo/' + project], state: 'to_review' }))
+        .map(([project]) => ({ id: project, label: project, paths: [`/demo/${name}/${project}`], state: 'to_review' }))
     },
-  }, now)
-  return { settings, overview, configError: false }
+  }
+  const state: Live = {
+    settings, overview: createOverview(catalog(settings), sources, now), configError: false,
+    editor: {
+      memory: true,
+      save(draft) {
+        state.settings = draft
+        state.overview = createOverview(catalog(draft), sources, now)
+      },
+    },
+  }
+  return state
 }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import { configPath } from '../src/meta.ts'
@@ -26,5 +26,18 @@ test('The demo shows invented projects and touches neither T3 nor the configurat
     body: JSON.stringify({ id: projects[0].id, target: 't3' }),
   })
   assert.equal(response.status, 403)
+  const before = await (await fetch(origin + '/api/names')).json()
+  const project = before.groups[0].projects[0]
+  const edit = await fetch(origin + '/api/names', {
+    method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json', 'X-Edit-Token': before.token },
+    body: JSON.stringify({ revision: before.revision, id: project.id, name: 'Cloud' }),
+  })
+  assert.equal(edit.status, 200)
+  const after = await settled(origin)
+  assert.equal(after.data.groups[0].projects[0].name, 'Cloud')
+  assert.deepEqual(after.data.groups[0].projects[0].threads, data.groups[0].projects[0].threads)
+  const again = await start(t, env, ['--demo'])
+  assert.equal((await settled(again.origin)).data.groups[0].projects[0].name, project.name)
+  assert.equal(readFileSync(file, 'utf8'), '{ not even valid')
   assert.equal(existsSync(marker), false)
 })
