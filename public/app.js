@@ -1,6 +1,6 @@
 import { fillDemoChat } from './demo.js'
 import { counted, digits, isolate, lastSeen, setupLanguage, t, timestamp } from './i18n.js'
-import { threadLink } from './links.js'
+import { draftLink, threadLink } from './links.js'
 import { setupNames } from './names.js'
 
 /** @import {Snapshot} from '../src/live.ts' */
@@ -124,6 +124,7 @@ const opening = new Set()
 /** @param {HTMLElement} from @param {ProjectView} project @param {'t3' | 'herdr'} place */
 async function openProject(from, project, place) {
   if (data?.demo) return demoChat(from, project)
+  if (byLink(project)) return
   const key = place + '-' + project.id
   if (opening.has(key)) return
   opening.add(key)
@@ -145,6 +146,36 @@ async function openProject(from, project, place) {
 }
 
 /** @param {ProjectView} project */
+function byLink(project) {
+  return !!project.machine || !!data?.linksOnly
+}
+
+/** @param {ProjectView} project */
+function machineName(project) {
+  return project.machine ?? (data?.machines ? t('localMachine') : '')
+}
+
+/** @param {ProjectView} project */
+function identity(project) {
+  const name = nameSpan('name', project.name)
+  const machine = machineName(project)
+  if (!machine) return name
+  const label = span('identity', '')
+  const info = span('machine-label', '')
+  info.append(nameSpan('machine', machine))
+  if (project.machine) {
+    const { status, problem, asOf } = project.t3
+    if (status === 'stale' || status === 'unavailable') {
+      const issue = span('machine-issue', t(status === 'stale' ? 'remoteOld' : problem === 'missing' ? 'remoteMissing' : 'remoteOffline'))
+      if (asOf) issue.title = t('stale', { source: machine, time: lastSeen(asOf) })
+      info.append(' · ', issue)
+    }
+  }
+  label.append(name, info)
+  return label
+}
+
+/** @param {ProjectView} project */
 function phoneLink(project) {
   return project.draft ? project.draft + '&title=' + encodeURIComponent(project.name) : 't3code://new'
 }
@@ -152,21 +183,26 @@ function phoneLink(project) {
 /** @param {ProjectView} project */
 function rowLink(project) {
   if (data?.demo) return null
-  if (project.opens === 'herdr' && local) return null
+  if (project.opens === 'herdr' && local && !byLink(project)) return null
   const thread = project.threads[0]
-  if (project.threads.length === 1 && thread) return threadLink(thread.link, thread.id, app)
+  if (project.threads.length === 1 && thread) return threadLink(thread.link, thread.id, app || byLink(project))
+  if (byLink(project)) return project.threads.length ? null : draftLink(project.draft)
   return !project.threads.length && !mac && project.opens === 't3' ? phoneLink(project) : null
 }
 
 /** @param {ProjectView} project @param {'t3' | 'herdr'} place */
 function quickAction(project, place) {
-  const button = makeButton()
+  const link = byLink(project) && draftLink(project.draft)
+  const button = link ? document.createElement('a') : makeButton()
   button.className = 'quick'
   button.dataset.key = place + '-' + project.id
   button.title = place === 't3' ? t('newChat') : t('openHerdr')
-  button.setAttribute('aria-label', button.title + ', ' + project.name)
+  button.setAttribute('aria-label', [button.title, project.name, machineName(project)].filter(Boolean).join(', '))
   button.append(icon(place === 't3' ? 'plus' : 'terminal'))
-  button.addEventListener('click', () => void openProject(button, project, place))
+  if (button instanceof HTMLAnchorElement && link) {
+    button.href = link
+    button.tabIndex = 0
+  } else button.addEventListener('click', () => void openProject(button, project, place))
   return button
 }
 
@@ -179,7 +215,7 @@ function projectRow(project) {
   row.dataset.key = project.id
   if (data?.canEdit) row.setAttribute('aria-keyshortcuts', 'F2')
   row.dataset.state = project.state ?? 'unknown'
-  const direct = local && !data?.demo && (project.opens === 'herdr' || !project.threads.length)
+  const direct = local && !byLink(project) && !data?.demo && (project.opens === 'herdr' || !project.threads.length)
   if (row instanceof HTMLAnchorElement && href) {
     row.href = href
     row.tabIndex = 0
@@ -196,7 +232,7 @@ function projectRow(project) {
       present(dialog, row)
     })
   }
-  const name = nameSpan('name', project.name)
+  const name = identity(project)
   const primary = span('primary', '')
   primary.append(span('dot', ''), name)
   if (project.threads.length > 1) {
@@ -205,7 +241,7 @@ function projectRow(project) {
     primary.append(count)
   }
   const issues = [project.t3, project.herdr].filter(source => source?.status === 'stale' || source?.status === 'unavailable')
-  if (issues.length) {
+  if (issues.length && !project.machine) {
     const warning = span('warning', '!')
     warning.title = t('incomplete')
     warning.setAttribute('aria-label', warning.title)
@@ -215,10 +251,10 @@ function projectRow(project) {
   const item = document.createElement('div')
   item.className = 'item'
   item.append(row)
-  if (local || data?.demo) {
+  if ((local || data?.demo) && (!byLink(project) || draftLink(project.draft))) {
     const actions = span('actions', '')
-    if (project.opens === 't3' && project.threads.length) actions.append(quickAction(project, 't3'))
-    if (project.opens === 't3' && project.inHerdr && !data?.demo) actions.append(quickAction(project, 'herdr'))
+    if ((project.opens === 't3' || byLink(project)) && project.threads.length) actions.append(quickAction(project, 't3'))
+    if (!byLink(project) && project.opens === 't3' && project.inHerdr && !data?.demo) actions.append(quickAction(project, 'herdr'))
     if (actions.childElementCount) item.append(actions)
   }
   return item
@@ -234,7 +270,7 @@ function chatElement(project, thread) {
     button.addEventListener('click', () => demoChat(button, project, thread))
     return { node: button, open: true }
   }
-  const href = threadLink(thread.link, thread.id, app)
+  const href = threadLink(thread.link, thread.id, app || byLink(project))
   if (!href) return { node: document.createElement('div'), open: false }
   const link = document.createElement('a')
   link.href = href
@@ -245,6 +281,7 @@ function chatElement(project, thread) {
 /** @param {ProjectView} project */
 function showChats(project) {
   element('project').replaceChildren(isolate(project.name))
+  if (machineName(project)) element('project').append(' · ', isolate(machineName(project)))
   const chats = element('chats')
   chats.replaceChildren()
   /** @param {string} text */
@@ -264,13 +301,22 @@ function showChats(project) {
   for (const thread of project.threads) {
     const { node: chat, open } = chatElement(project, thread)
     chat.className = 'chat'
-    chat.dataset.key = 'chat-' + thread.id
+    chat.dataset.key = 'chat-' + project.id + '-' + thread.id
     chat.dataset.state = thread.state ?? 'unknown'
     chat.append(nameSpan('title', thread.title),
       span('state', open ? stateName(thread.state) : t('badLink')), timestamp(thread.updatedAt))
     chats.append(chat)
   }
-  if (local || data?.demo) {
+  if (byLink(project)) {
+    if (draftLink(project.draft)) {
+      const link = quickAction(project, 't3')
+      link.className = 'choice'
+      link.dataset.key = 'dialog-' + link.dataset.key
+      link.append(link.title)
+      chats.append(link)
+    } else if (!project.threads.length && project.t3.asOf) note(t('noDraft'))
+    note(t('environmentHint'))
+  } else if (local || data?.demo) {
     const actions = document.createElement('div')
     actions.className = 'choices'
     for (const place of /** @type {const} */ (['t3', 'herdr'])) {
@@ -345,12 +391,13 @@ function groupDetail(group) {
     if (!project.threads.length) continue
     const name = document.createElement('h3')
     name.append(isolate(project.name))
-    name.title = project.name
+    if (machineName(project)) name.append(nameSpan('machine', machineName(project)))
+    name.title = name.textContent ?? ''
     chats.append(name)
     for (const thread of project.threads) {
       const { node: line } = chatElement(project, thread)
       line.className = 'chat-line'
-      line.dataset.key = 'line-' + thread.id
+      line.dataset.key = 'line-' + project.id + '-' + thread.id
       line.dataset.state = thread.state ?? 'unknown'
       const label = nameSpan('title', thread.title)
       line.append(span('dot', ''), label, span('hidden', stateName(thread.state)))
@@ -422,10 +469,11 @@ function showNotice(projects) {
   const notes = []
   if (disconnected) notes.push(received ? t('lost', { time: lastSeen(received) }) : phone ? t('offline') : t('stopped', { product }))
   if (data?.configError) notes.push(t('invalidConfig'))
-  const notFound = projects.some(p => p.t3.problem === 'missing')
+  const localProjects = projects.filter(project => !project.machine)
+  const notFound = localProjects.some(p => p.t3.problem === 'missing')
   if (notFound) notes.push(t('missing'))
   for (const key of /** @type {const} */ (['t3', 'herdr'])) {
-    const sources = projects.map(p => p[key]).filter(source => source !== null)
+    const sources = localProjects.map(p => p[key]).filter(source => source !== null)
     const old = sources.filter(s => s.status === 'stale' && s.asOf).map(s => s.asOf ?? '').sort()[0]
     const missing = sources.filter(s => s.status === 'unavailable').length
     const name = key === 't3' ? 'T3' : 'herdr'
@@ -461,6 +509,7 @@ function render() {
   const key = active instanceof HTMLElement && active.dataset.key
   const projects = data?.groups.flatMap(group => group.projects) ?? []
   showNotice(projects)
+  element('environment-hint').hidden = !(data?.linksOnly || projects.some(project => project.machine))
   names.access(data?.canEdit === true)
   if (!data) {
     if (dialog.open) dismiss(dialog)
@@ -499,7 +548,7 @@ function render() {
   if (!waiting) for (const group of data.groups) {
     const match = !query || searchText(group.name).includes(query)
     const visible = group.projects.filter(p => (!needsOnly || view === 'waiting' || p.state === 'needs_input')
-      && (match || searchText(p.name).includes(query)))
+      && (match || searchText(p.name).includes(query) || searchText(machineName(p)).includes(query)))
     if (visible.length || !filtered) sections.push(groupSection(group.name, visible, filtered))
   }
   groups.replaceChildren(...sections)

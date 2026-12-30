@@ -2,7 +2,7 @@ import { isolate, t } from './i18n.js'
 
 /** @import {Names} from '../src/names.ts' */
 /** @typedef {Names['groups'][number]} Group */
-/** @typedef {Pick<Group, 'name' | 'id' | 'hidden'>} Entry */
+/** @typedef {Pick<Group, 'name' | 'id' | 'hidden'> & {machine?: string | null}} Entry */
 /** @typedef {{group: string, project?: string, revision: string}} Shortcut */
 
 /**
@@ -46,11 +46,17 @@ export function setupNames({ element, present, dismiss, changed, product }) {
     element('hidden-parent').hidden = !data?.groups.some(group => group.id === target.value && group.hidden)
   }
 
+  /** @param {Entry} entry */
+  function machineName(entry) {
+    return entry.machine === null ? t('localMachine') : entry.machine ?? ''
+  }
+
   /** @param {HTMLElement} from @param {Entry} entry @param {Group} [group] */
   function edit(from, entry, group) {
     if (!data) return
     editing = { from, entry, group }
     element('edit-title').textContent = t(group ? 'editProject' : 'editGroup')
+    if (machineName(entry)) element('edit-title').append(' · ', isolate(machineName(entry)))
     element('name-scope').textContent = t('nameScope', { product })
     field.value = entry.name
     visible.checked = !entry.hidden
@@ -82,6 +88,12 @@ export function setupNames({ element, present, dismiss, changed, product }) {
     button.setAttribute('aria-haspopup', 'dialog')
     button.title = t(group ? 'editProject' : 'editGroup') + ', ' + entry.name
     button.append(isolate(entry.name))
+    if (machineName(entry)) {
+      const machine = isolate(machineName(entry))
+      machine.className = 'machine'
+      machine.title = machineName(entry)
+      button.append(machine)
+    }
     if (entry.hidden || group?.hidden) {
       button.dataset.hidden = 'true'
       const label = document.createElement('small')
@@ -101,7 +113,7 @@ export function setupNames({ element, present, dismiss, changed, product }) {
     const sections = []
     for (const group of data.groups) {
       const match = lower(group.name).includes(query)
-      const projects = group.projects.filter(item => match || lower(item.name).includes(query))
+      const projects = group.projects.filter(item => match || lower(item.name).includes(query) || lower(machineName(item)).includes(query))
       if (!match && !projects.length) continue
       const section = document.createElement('section')
       section.append(row(group), ...projects.map(project => row(project, group)))

@@ -240,6 +240,14 @@ h2 { font-weight: 500; overflow-wrap: anywhere }
   padding: 0 .625rem;
 }
 .primary { min-width: 0; gap: .625rem }
+.identity, .machine-label { display: flex; flex-wrap: wrap; align-items: baseline; min-width: 0; column-gap: .5rem; line-height: 1.3 }
+.machine-label, .name-row .machine, .detail-pane .machine { color: var(--muted); font: 400 .71875rem/1.35 system-ui, sans-serif }
+.machine-label { flex-wrap: nowrap; column-gap: .25rem; white-space: nowrap; overflow: hidden }
+.machine, .machine-issue { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.machine-issue { flex-shrink: 0; max-width: 72% }
+.detail-pane h3:has(.machine) { display: flex; align-items: baseline; gap: .5rem }
+.name-row .machine, .detail-pane h3 .machine { max-width: 44% }
+#environment-hint { margin: 1.5rem .625rem 0; color: var(--muted); text-align: center; font-size: .75rem }
 .name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .row .name, .chat-line, .detail-pane h3 { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .9em }
 .count { font-size: .6875rem; border: 1px solid var(--line); border-radius: .25rem; min-width: 1.125rem; text-align: center }

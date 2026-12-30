@@ -5,6 +5,7 @@ import type { Browser, BrowserContextOptions, Page } from 'playwright'
 import { demo } from '../src/demo.ts'
 import { fixed } from '../src/live.ts'
 import { serve } from '../src/server.ts'
+import { checkMachines, machineExample } from './browser-machines.ts'
 import { editByKeyboard, editByTouch } from './editing.ts'
 import { example } from './example.ts'
 import { checkDialogs, checkSlowOpen } from './interactions.ts'
@@ -183,6 +184,21 @@ async function inspect(browser: Browser, width: number, colorScheme: 'dark' | 'l
   } else assert.equal(await quiet.getAttribute('href'), 't3code://new/draft?environmentId=sample&projectId=t3-p8&title=stencil')
   assert.deepEqual(errors, [])
   await created.close()
+
+  // Remote projects can only hand validated links to the viewing computer.
+  const linksOnly = colorScheme === 'dark'
+  const machines = await serve({ live: await machineExample(), port: 0, linksOnly, open: async () => { throw new Error('Unexpected window') } })
+  try {
+    const url = addressOf(machines)
+    const trial = await context(browser, url, options, errors)
+    await checkMachines(trial.page, url, mobile, linksOnly)
+    await checkLayout(trial.page, touch)
+    await screenshot(trial.page, 'machines')
+    await trial.created.close()
+  } finally {
+    machines.close()
+    machines.closeAllConnections()
+  }
 
   // Demo and the empty state.
   const demoOrigin = addressOf(demoServer)
