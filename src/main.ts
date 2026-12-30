@@ -8,6 +8,7 @@ import { demo } from './demo.ts'
 import { init } from './init.ts'
 import { watched } from './live.ts'
 import { logger } from './log.ts'
+import { change, edit } from './manage.ts'
 import { commandName, configPath, defaultPort, initCommand, productName, version } from './meta.ts'
 import { shortPath } from './paths.ts'
 import { serve } from './server.ts'
@@ -20,6 +21,12 @@ const usage = 'Usage:\n' + [
   ['list [query] [--json]', 'projects and who is waiting'],
   ['path <name>', 'folder of one project'],
   ['open <name> [--herdr]', 'open one project'],
+  ['rename <name> <new name>', 'rename a project'],
+  ['rename --group <old> <new>', 'rename a group'],
+  ['move <project> <group>', 'move a project to an existing or new group'],
+  ['hide [--group] <name>', 'hide a project or group'],
+  ['show [--group] <name>', 'show a hidden project or group'],
+  ['edit', 'print the configuration path and open $VISUAL or $EDITOR if set'],
   ['service install|uninstall', 'run at login (macOS)'],
   ['--version', ''],
 ].map(([args, text]) => `  ${commandName} ${args!.padEnd(28)}${text}`.trimEnd()).join('\n')
@@ -83,6 +90,7 @@ async function main(argv: string[]) {
         demo: { type: 'boolean' }, port: { type: 'string' }, log: { type: 'string' }, yes: { type: 'boolean' },
         json: { type: 'boolean' }, herdr: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean', short: 'v' },
+        group: { type: 'boolean' },
       },
     })
   } catch {
@@ -93,11 +101,22 @@ async function main(argv: string[]) {
   if (values.version) return console.log(version)
   const allowed: Record<string, string[]> = {
     start: ['demo', 'port', 'log'], init: ['yes'], list: ['json'], path: [], open: ['herdr'], service: [],
+    rename: ['group'], move: [], hide: ['group'], show: ['group'], edit: [],
   }
-  const known = allowed[name ?? 'start']
-  if (!known || Object.keys(values).some(flag => !known.includes(flag))) throw new UsageError()
+  const key = name ?? 'start'
+  const known = allowed[key]
+  if (!Object.hasOwn(allowed, key) || !known || Object.keys(values).some(flag => !known.includes(flag))) throw new UsageError()
   if (!name) return start(values)
+  if (name === 'start') throw new UsageError()
   if (name === 'init') return init(rest, values.yes === true)
+  if (name === 'edit') {
+    if (rest.length) throw new UsageError()
+    return edit()
+  }
+  if (name === 'rename' || name === 'move' || name === 'hide' || name === 'show') {
+    if (rest.length !== (name === 'rename' || name === 'move' ? 2 : 1)) throw new UsageError()
+    return console.log(change(name, rest[0]!, rest[1], values.group))
+  }
   if (name === 'service') {
     if (rest.length !== 1) throw new UsageError()
     return service(rest[0])

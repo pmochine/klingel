@@ -53,6 +53,8 @@ function groupFor(groups: GroupEntry[], folder: string) {
   const names = [base, `${basename(dirname(folder))}/${base}`]
   for (let number = 2; ; number++) {
     const name = names.shift() ?? `${base} ${number}`
+    const renamed = groups.find(item => item.initName === name && (holds(item) || !item.projects.length))
+    if (renamed) return renamed
     const group = groups.find(item => item.name === name)
     if (group && (holds(group) || !group.projects.length)) return group
     if (!group) {
@@ -101,7 +103,7 @@ export function saveSettings(file: string, previous: string | null, settings: Se
       return
     }
     // A symlinked config (dotfiles) is left alone instead of being replaced by a file.
-    if (!lstatSync(file).isFile()) throw new Error(file + ' is a link, not a file. Add the projects there by hand.')
+    if (!lstatSync(file).isFile()) throw new Error(file + ' is a link, not a file. Edit its target by hand.')
     if (readFileSync(file, 'utf8') !== previous) {
       throw new Error('The configuration changed in the meantime')
     }

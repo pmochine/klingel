@@ -22,6 +22,8 @@ export interface ProjectEntry extends Entry {
 
 export interface GroupEntry extends Entry {
   projects: ProjectEntry[]
+  /** Original group name, so init can still put new siblings here after a rename. */
+  initName?: string
 }
 
 export interface Settings {
@@ -91,6 +93,7 @@ function validate(value: unknown): asserts value is Settings {
   value.groups.forEach((group: unknown, g) => {
     const where = `groups[${g}]`
     entry(group, where)
+    require_(group.initName === undefined || label(group.initName), where + '.initName must be a non-empty string')
     require_(Array.isArray(group.projects), where + '.projects must be a list')
     require_(!names.has(group.name as string), where + '.name is used twice')
     names.add(group.name as string)
