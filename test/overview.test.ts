@@ -22,6 +22,8 @@ test('Questions come before work, completion is not a read state, unknown stays 
   assert.equal(parseThreads([{ ...row, status: 'waiting' }]).state, 'working')
   assert.equal(parseThreads([{ ...row, status: 'something-new' }]).state, null)
   assert.equal(parseThreads([{ ...row, status: 'running' }, { ...row, waitingForInput: true }]).state, 'needs_input')
+  assert.equal(parseThreads([{ ...row, status: 'failed' }, { ...row, status: 'running' }]).state, 'needs_input')
+  assert.equal(parseThreads([{ ...row, status: 'failed', settled: true }]).state, 'quiet')
   assert.equal(parseThreads([]).state, 'quiet')
   assert.throws(() => parseThreads([{ ...row, settled: 'false' }]))
   assert.throws(() => parseThreads({}))

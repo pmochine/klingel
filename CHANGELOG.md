@@ -4,7 +4,7 @@
 
 ### Projects and chats
 
-- See which projects need an answer, which are running and which are quiet. Open the right chat in T3 Code. Try the demo with invented projects.
+- See which projects need an answer, which are running and which are quiet. A failed chat counts as needing you. Open the right chat in T3 Code. Try the demo with invented projects.
 - Choose from 14 languages, three display modes and five color palettes. The page starts with your browser language and system theme.
 - Rename projects and groups on the local page or from the command line. Move projects, hide or restore entries and reset names. `klingel edit` opens the configuration in your editor. Folders and chats stay unchanged.
 - Simultaneous name edits return a conflict to the second tab. The editor and window controls recognize the same local address. Proxy readers get links only.

@@ -21,9 +21,10 @@ export interface ThreadList {
 }
 
 function threadState(status: string, waiting: unknown): State {
-  if (waiting === true) return 'needs_input'
+  // A failed chat stopped before its work was done, so it needs a look too.
+  if (waiting === true || status === 'failed') return 'needs_input'
   if (['preparing', 'queued', 'starting', 'running', 'waiting'].includes(status)) return 'working'
-  if (['idle', 'completed', 'failed', 'cancelled', 'interrupted', 'rolled_back'].includes(status)) return 'quiet'
+  if (['idle', 'completed', 'cancelled', 'interrupted', 'rolled_back'].includes(status)) return 'quiet'
   return null
 }
 

@@ -209,6 +209,7 @@ Klingel reloads `~/.config/klingel/config.json` when you edit it. Restart after 
 
 ## Limits
 
+- A chat that failed counts as "Needs you" until you continue or settle it.
 - "To review" needs herdr. T3 Code does not report whether you have seen a finished chat, so without herdr finished chats count as quiet.
 - Folder scans find Git repositories. They skip linked worktrees, submodules, hidden folders, system folders and backups. You can import projects outside Git from T3 Code.
 - If a folder check times out during `init`, Klingel compares that path as written. Check the preview for duplicates if you use symlinks.
