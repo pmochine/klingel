@@ -33,7 +33,8 @@
     padding-right: 10px;
     -webkit-app-region: drag;
   }
-  #project-panel strong { margin: 0 auto 0 96px; font-size: 14px; font-weight: 600 }
+  /* The mark keeps its place and the height of the T3 Code wordmark in both states. */
+  #project-panel .logo { margin: 0 auto 0 94px }
   #project-panel button {
     background: transparent;
     border: 0;
@@ -47,14 +48,15 @@
   #project-panel svg { display: block }
   #project-panel iframe { flex: 1; width: 100%; border: 0; min-height: 0 }
   #project-panel p { margin: 12px 20px; text-align: center }
-  #project-panel [hidden], html[data-panel=closed] #project-panel :is(strong, iframe, p) { display: none }
+  #project-panel [hidden], html[data-panel=closed] #project-panel :is(iframe, p) { display: none }
+  html[data-panel=closed] #project-panel .logo { position: absolute; visibility: hidden }
   html[data-panel=closed] #project-panel > div { position: absolute; left: var(--panel-button); padding: 0 }
-  #project-panel button { position: relative }
+  html[data-panel=closed] #project-panel > div button { position: relative; width: 30px; height: 30px; display: grid; place-items: center }
   html[data-panel=open] #project-panel button :is(.mark, b), html[data-panel=closed] #project-panel .fold { display: none }
   #project-panel button b {
     position: absolute;
-    top: -2px;
-    right: -3px;
+    top: -1px;
+    right: -5px;
     min-width: 15px;
     box-sizing: border-box;
     padding: 0 3px;
@@ -67,14 +69,14 @@
 </style>
 <aside id="project-panel" aria-label="{{product}}">
   <div>
-    <strong>{{product}}</strong>
+    <svg class="logo" width="11" height="11" viewBox="10 10 44 44" role="img" aria-label="{{product}}">
+      <path id="panel-mark" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M18 14.5v35M46 14.5c0 8-6 12.5-15 12.5M46 49.5c0-8-6-12.5-15-12.5"/>
+    </svg>
     <button type="button" aria-controls="project-list">
       <svg class="fold" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
         <rect x="1.5" y="2.5" width="15" height="13" rx="2.5"/><path d="M6.5 3v12M12.5 6.5 10 9l2.5 2.5"/>
       </svg>
-      <svg class="mark" width="18" height="18" viewBox="10 10 44 44" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M18 14.5v35M46 14.5c0 8-6 12.5-15 12.5M46 49.5c0-8-6-12.5-15-12.5"/>
-      </svg>
+      <svg class="mark" width="11" height="11" viewBox="10 10 44 44" aria-hidden="true"><use href="#panel-mark"/></svg>
       <b aria-hidden="true" hidden></b>
     </button>
   </div>

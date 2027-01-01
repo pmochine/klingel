@@ -505,5 +505,5 @@ html.embedded[data-scheme=dark] { --paper: #000 }
 .embedded #attention { margin-inline-start: auto; padding-inline: .375rem; gap: .25rem }
 .embedded header { gap: .375rem }
 .embedded .row .name { font: inherit }
-.embedded footer { margin: 2rem auto 0; max-width: 24ch }
+.embedded footer { display: none }
 .embedded .detail-pane { padding-inline-start: .25rem }

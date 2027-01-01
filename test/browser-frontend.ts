@@ -42,6 +42,8 @@ export async function checkFrontend(browser: Browser, parentOrigin: string) {
     assert.equal((await workspace.boundingBox())?.x, 300)
     assert.equal((await workspace.boundingBox())?.width, 1000)
     const rows = frame.locator('.row')
+    assert.equal(await frame.locator('footer').isVisible(), false)
+    const logo = (await page.locator('#project-panel .logo').boundingBox())!
     await rows.first().click()
     await page.waitForURL(parentOrigin + '/#/here/red')
     await rows.filter({ hasText: 'Gifts' }).click()
@@ -78,6 +80,9 @@ export async function checkFrontend(browser: Browser, parentOrigin: string) {
     const button = (await toggle.boundingBox())!
     assert.ok(button.x >= 80 && button.x + button.width <= 120 && button.y + button.height <= 52)
     assert.equal(await page.evaluate(() => getComputedStyle(document.body).getPropertyValue('--desktop-window-controls-inset')), '120px')
+    // The mark stays in place when the sidebar folds.
+    const mark = (await toggle.locator('.mark').boundingBox())!
+    assert.ok(Math.abs(mark.x - logo.x) <= 1 && Math.abs(mark.y - logo.y) <= 1 && mark.height === logo.height)
     const badge = toggle.locator('b')
     await badge.waitFor()
     const waiting = live().overview.snapshot().groups.flatMap(group => group.projects).filter(p => p.state === 'needs_input').length
