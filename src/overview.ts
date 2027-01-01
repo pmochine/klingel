@@ -51,7 +51,7 @@ export interface Sample<T> {
 function sourceStatus(sample: Sample<unknown>, now: number, updating: boolean, checked = 0): SourceStatus {
   const problem = sample.failed ?? null
   if (sample.asOf === undefined) return { status: problem ? 'unavailable' : 'pending', asOf: null, problem }
-  const slow = sample.checkingSince !== undefined && now - sample.checkingSince >= 1_000
+  const slow = sample.checkingSince !== undefined && now - sample.checkingSince >= 3_000
   const old = now - Math.max(sample.asOf, checked) > 25_000
   return {
     status: sample.failed || (old && (slow || !updating)) ? 'stale' : 'ok',
