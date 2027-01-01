@@ -36,6 +36,7 @@
   /* The bell keeps its place in both states. */
   #project-panel .logo { margin-left: 91px }
   #project-panel strong { margin: 0 auto 0 8px; font-size: 14px; font-weight: 600 }
+  #project-panel strong svg { display: inline-block; margin-right: 1px }
   #project-panel button svg { opacity: .7 }
   #project-panel button:hover svg { opacity: 1 }
   #project-panel button {
@@ -75,10 +76,11 @@
     <svg class="logo" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
       <path id="panel-mark" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M6 10a6 6 0 0 1 12 0c0 3.8 1.3 5.3 2.5 7h-17C4.700 15.300 6 13.800 6 10ZM12 4V2.500M9.800 20.500a2.400 2.400 0 0 0 4.400 0"/>
     </svg>
-    <strong>{{product}}</strong>
+    <!-- The product mark stands in for the first letter. -->
+    <strong aria-label="{{product}}" role="img"><svg width="9" height="10" viewBox="14 10 36 44" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 14.5v35M46 14.5c0 8-6 12.5-15 12.5M46 49.5c0-8-6-12.5-15-12.5"/></svg><span aria-hidden="true"></span></strong>
     <button type="button" aria-controls="project-list">
-      <svg class="fold" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
-        <rect x="1.5" y="2.5" width="15" height="13" rx="2.5"/><path d="M6.5 3v12M12.5 6.5 10 9l2.5 2.5"/>
+      <svg class="fold" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M16 15l-3-3 3-3"/>
       </svg>
       <svg class="mark" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#panel-mark"/></svg>
       <b aria-hidden="true" hidden></b>
@@ -95,6 +97,7 @@
   const [toggle, retry] = panel.querySelectorAll('button')
   const [offline, hint] = panel.querySelectorAll('p')
   const root = document.documentElement
+  panel.querySelector('strong span').textContent = '{{product}}'.slice(1)
   root.append(panel)
   const key = '{{command}}:t3-panel'
   const badge = toggle.querySelector('b')
