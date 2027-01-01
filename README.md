@@ -162,7 +162,7 @@ On macOS, `klingel t3-frontend [folder]` copies the built frontend from T3 Code 
 
 1. Set `"t3Frontend": true` in `config.json` and run Klingel on its configured port. Only `t3code://app` can embed the local sidebar. Embedding is off by default.
 2. Run `klingel t3-frontend`. Save unsent work. In T3 Code choose **View → Use Custom Frontend…**, paste the printed path and choose **Trust and Use**.
-3. Click a chat to open it. The top button hides or shows the sidebar. Start new chats in T3 Code. Version 0.1.18 has no route for a blank draft in a specific project.
+3. Click a chat to open it. The top button or **⌥⌘K** hides the sidebar completely. A small button beside the window controls brings it back. Start new chats in T3 Code. Version 0.1.18 has no route for a blank draft in a specific project.
 
 After a T3 Code update or port change, repeat the command. It replaces the entire marked folder. To switch back, choose **View → Restore Bundled Frontend** and remove the setting.
 

@@ -2,7 +2,11 @@
   /* Body contains both the app and its fixed dialog portals. */
   html[data-panel] { --panel-space: 300px }
   html[data-panel=open] > body { --desktop-window-controls-inset: 12px }
-  html[data-panel=closed] { --panel-space: 36px }
+  html[data-panel=closed] { --panel-space: 0px; --panel-button: 84px }
+  /* T3 Code moves its own title bar buttons by this inset. That leaves room for ours. */
+  html[data-panel=closed] > body { --desktop-window-controls-inset: 120px }
+  html[data-panel=closed]:has([data-window-fullscreen]) { --panel-button: 10px }
+  html[data-panel=closed] [data-window-fullscreen] { --workspace-controls-left: 46px !important }
   html[data-panel] > body {
     width: calc(100% - var(--panel-space));
     margin-left: var(--panel-space);
@@ -17,10 +21,9 @@
     box-sizing: border-box;
     background: #fff;
     color: #333;
-    border-right: 1px solid #0002;
     font: 13px/1.5 system-ui, sans-serif;
   }
-  html.dark #project-panel { background: #000; color: #ddd; border-color: #fff2 }
+  html.dark #project-panel { background: #000; color: #ddd }
   #project-panel > div {
     height: 52px;
     flex: none;
@@ -45,7 +48,7 @@
   #project-panel iframe { flex: 1; width: 100%; border: 0; min-height: 0 }
   #project-panel p { margin: 12px 20px; text-align: center }
   #project-panel [hidden], html[data-panel=closed] #project-panel :is(strong, iframe, p) { display: none }
-  html[data-panel=closed] #project-panel > div { margin-top: 52px; justify-content: center; padding: 0 }
+  html[data-panel=closed] #project-panel > div { position: absolute; left: var(--panel-button); padding: 0 }
   html[data-panel=closed] #project-panel svg { transform: scaleX(-1) }
 </style>
 <aside id="project-panel" aria-label="{{product}}">
@@ -73,17 +76,26 @@
   function show(open) {
     root.dataset.panel = open ? 'open' : 'closed'
     toggle.setAttribute('aria-expanded', String(open))
-    toggle.title = (open ? 'Hide ' : 'Show ') + '{{product}}'
-    toggle.setAttribute('aria-label', toggle.title)
+    const label = (open ? 'Hide ' : 'Show ') + '{{product}}'
+    toggle.title = label + ' (⌥⌘K)'
+    toggle.setAttribute('aria-label', label)
     window.dispatchEvent(new Event('resize'))
   }
   let open = true
   try { open = localStorage.getItem(key) !== 'closed' } catch {}
   show(open)
-  toggle.onclick = () => {
+  function flip() {
     show(root.dataset.panel === 'closed')
     try { localStorage.setItem(key, root.dataset.panel) } catch {}
   }
+  toggle.onclick = flip
+  // Alt changes event.key on macOS, so compare the physical key.
+  window.addEventListener('keydown', event => {
+    if (event.code !== 'KeyK' || !event.metaKey || !event.altKey || event.ctrlKey || event.shiftKey || event.repeat) return
+    event.preventDefault()
+    event.stopPropagation()
+    flip()
+  }, true)
 
   const source = new URL('http://127.0.0.1:{{port}}/?t3')
   let timer, notice
@@ -102,6 +114,13 @@
       clearTimeout(timer)
       offline.hidden = true
       frame.hidden = false
+      return
+    }
+    if (data.type === 'toggle' && count === 1) {
+      if (!frame.hidden && root.dataset.panel === 'open') {
+        flip()
+        window.focus()
+      }
       return
     }
     const { type, environment, id } = data

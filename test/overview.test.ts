@@ -196,6 +196,8 @@ test('While a source is slow, links and time are kept', async () => {
   now += 15_000
   const pending = overview.refresh()
   now += 1_500
+  assert.equal(overview.snapshot().groups[0]!.projects[0]?.t3.status, 'ok')
+  now += 10_000
   const response = await overview.get()
   const [blue, red] = response.groups[0]!.projects
   assert.ok(response.refreshing)
@@ -209,6 +211,28 @@ test('While a source is slow, links and time are kept', async () => {
   await pending
   assert.equal(overview.snapshot().groups[0]!.projects[0]?.state, 'working')
   assert.equal(overview.snapshot().groups[0]!.projects[0]?.t3.status, 'ok')
+})
+
+test('A long round of T3 reads does not make herdr look outdated', async () => {
+  let now = 1_000_000
+  const overview = createOverview(catalog({ herdr: true, groups: [{ name: 'Sample', session: 'sample', projects: [{ name: 'Clay', path: '/sample/clay' }] }] }), {
+    async readThreads() {
+      await new Promise(resolve => setImmediate(resolve))
+      now += 12_000
+      return parseThreads([])
+    },
+    readSession: async () => [],
+  }, () => now)
+  const status = () => overview.snapshot().groups[0]!.projects[0]!.herdr?.status
+  await overview.refresh()
+  now += 14_000
+  assert.equal(status(), 'ok')
+  const running = overview.refresh()
+  assert.equal(status(), 'ok')
+  await running
+  assert.equal(status(), 'ok')
+  now += 26_000
+  assert.equal(status(), 'stale')
 })
 
 test('After a pause the page only warns once the new read hangs', async () => {

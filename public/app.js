@@ -717,6 +717,14 @@ function navigationTarget(key, from) {
   return rows[index + (key === 'ArrowDown' ? 1 : -1)] ?? current
 }
 
+// Keys pressed in the frame never reach T3 Code, so pass the sidebar shortcut on.
+if (embedded) addEventListener('keydown', event => {
+  if (event.code !== 'KeyK' || !event.metaKey || !event.altKey || event.ctrlKey || event.shiftKey || event.repeat) return
+  event.preventDefault()
+  event.stopPropagation()
+  parent.postMessage({ type: 'toggle' }, desktop)
+}, true)
+
 document.addEventListener('keydown', event => {
   if (layers.length || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return
   const from = document.activeElement

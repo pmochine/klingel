@@ -5,6 +5,7 @@
 ### Projects and chats
 
 - Try the experimental macOS sidebar with `klingel t3-frontend`. Embedding requires `"t3Frontend": true`. Switch back with **View → Restore Bundled Frontend**.
+- Hide the sidebar completely with its button or **⌥⌘K**. A long round of T3 reads no longer reports herdr as outdated.
 - See which projects need an answer, which are running and which are quiet. A failed chat counts as needing you. Open the right chat in T3 Code. Try the demo with invented projects.
 - Fold a group in **All** to see how many projects need you. **Who’s waiting?** names the project and shows how many others share its state.
 - Move between visible rows with the up and down arrows. Press Enter to open a row or 1 to 9 to jump to a group.

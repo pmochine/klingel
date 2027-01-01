@@ -46,12 +46,15 @@ export interface Sample<T> {
 }
 
 // After a pause everything is old. While the new read is quick, that is not worth a warning.
-function sourceStatus(sample: Sample<unknown>, now: number, updating: boolean): SourceStatus {
+// A round can take long with many projects. `checked` is the end of the last complete round,
+// so a source that was read early in it does not count as old before the next one.
+function sourceStatus(sample: Sample<unknown>, now: number, updating: boolean, checked = 0): SourceStatus {
   const problem = sample.failed ?? null
   if (sample.asOf === undefined) return { status: problem ? 'unavailable' : 'pending', asOf: null, problem }
   const slow = sample.checkingSince !== undefined && now - sample.checkingSince >= 1_000
+  const old = now - Math.max(sample.asOf, checked) > 25_000
   return {
-    status: sample.failed || slow || (!updating && now - sample.asOf > 25_000) ? 'stale' : 'ok',
+    status: sample.failed || (old && (slow || !updating)) ? 'stale' : 'ok',
     asOf: new Date(sample.asOf).toISOString(),
     problem,
   }
@@ -138,7 +141,8 @@ export function createOverview(groups: Group[], sources: Sources = { readThreads
     const sample = samples.get(project.path)!
     const session = project.session ? sessions.get(project.session) : undefined
     const workspaces = session?.value?.filter(ws => matches(project, ws))
-    const updating = machine ? sample.checkingSince !== undefined : !!pending && time - lastPoll! < 10_000
+    const updating = machine ? sample.checkingSince !== undefined : !!pending && time - lastPoll! < 30_000
+    const checked = pending ? undefined : lastPoll
     const disconnected = sample.failed === 'disconnected' || sample.failed === 'approval'
     const states: State[] = [sample.value?.state ?? null]
     if (session) states.push(...(workspaces ? workspaces.map(ws => ws.state) : [null]))
@@ -152,8 +156,8 @@ export function createOverview(groups: Group[], sources: Sources = { readThreads
       inHerdr: workspaces ? workspaces.length > 0 : null,
       opens: project.opens,
       draft: disconnected || (machine && !sample.value) ? null : draftLink(project, sample, samples),
-      t3: sourceStatus(sample, time, updating),
-      herdr: session ? sourceStatus(session, time, updating) : null,
+      t3: sourceStatus(sample, time, updating, machine ? undefined : checked),
+      herdr: session ? sourceStatus(session, time, updating, checked) : null,
     }
   }
 
