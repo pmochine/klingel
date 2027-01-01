@@ -11,7 +11,7 @@ import { checkDisks, diskExample } from './browser-disks.ts'
 import { checkMachines, machineExample } from './browser-machines.ts'
 import { editByKeyboard, editByTouch } from './editing.ts'
 import { example } from './example.ts'
-import { checkDialogs, checkSlowOpen } from './interactions.ts'
+import { checkDialogs, checkNavigation, checkSlowOpen } from './interactions.ts'
 import { checkLanguages, checkThemes } from './preferences.ts'
 
 // Chromium and WebKit, phone and desktop, light and dark. Invented data only.
@@ -363,6 +363,9 @@ try {
   await checkUpdates(browser)
   const errors: string[] = []
   const target = addressOf(demoServer)
+  const narrow = await context(browser, target, { viewport: { width: 320, height: 720 } }, errors)
+  await checkNavigation(narrow.page, target)
+  await narrow.created.close()
   const preferences = await context(browser, target, { viewport: { width: 390, height: 844 } }, errors)
   await checkThemes(preferences.page, target)
   await preferences.created.close()

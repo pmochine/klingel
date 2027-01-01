@@ -2,6 +2,103 @@ import assert from 'node:assert/strict'
 import type { Page } from 'playwright'
 import type { Snapshot } from '../src/live.ts'
 
+export async function checkNavigation(page: Page, origin: string) {
+  const long = 'ورق ' + 'Folded paper '.repeat(8)
+  await page.route(origin + '/api/projects', async route => {
+    const response = await route.fetch()
+    const data: Snapshot = await response.json()
+    const first = data.groups[0]!
+    first.name = 'Paper '.repeat(18).trim()
+    // A working project comes first. The two waiting projects share the highest priority.
+    first.projects.unshift(first.projects.splice(1, 1)[0]!)
+    first.projects[1]!.name = long
+    first.projects[2]!.state = 'needs_input'
+    for (let i = 5; i <= 9; i++) data.groups.push({ name: 'Shelf ' + i, projects: [] })
+    await route.fulfill({ response, json: data })
+  })
+  const press = (key: string) => page.keyboard.press(key)
+  const active = () => page.locator(':focus').getAttribute('data-key')
+  const lanes = page.locator('.lane-row')
+  const detail = lanes.first().locator('.detail')
+  await page.goto(origin)
+  await detail.waitFor()
+  assert.equal(await detail.textContent(), long + ' +1')
+  assert.equal(await detail.getAttribute('title'), long)
+  assert.ok(await detail.evaluate(node => {
+    const name = node.querySelector('bdi')!
+    return name.scrollWidth > name.clientWidth && getComputedStyle(name).textOverflow === 'ellipsis'
+      && node.scrollWidth <= node.clientWidth && node.clientHeight <= Math.ceil(parseFloat(getComputedStyle(node).lineHeight))
+      && document.documentElement.scrollWidth <= 320
+  }))
+  assert.match(await lanes.first().ariaSnapshot(), /2 waiting, 1 working/)
+  await press('ArrowDown')
+  assert.equal(await active(), await lanes.first().getAttribute('data-key'))
+  await press('9')
+  assert.equal(await active(), 'lane-Shelf 9')
+  await press('ArrowUp')
+  assert.equal(await active(), 'lane-Shelf 8')
+  await press('2')
+  assert.equal(await active(), 'lane-Community')
+  assert.equal(await page.locator('.row').count(), 0)
+  await press('Enter')
+  await press('ArrowDown')
+  assert.equal(await page.locator('.row:focus .name').textContent(), 'Summer fair')
+  await press('ArrowDown')
+  assert.equal(await page.locator('.row:focus .name').textContent(), 'Food drive')
+  await press('Enter')
+  await page.locator('#demo-chat').waitFor()
+  await press('1')
+  await press('ArrowUp')
+  assert.ok(await page.locator('#demo-chat .close:focus').isVisible())
+  await press('Escape')
+  await page.locator('#demo-chat').waitFor({ state: 'hidden' })
+  await press('ArrowUp')
+  assert.equal(await page.locator('.row:focus .name').textContent(), 'Summer fair')
+
+  await page.locator('#view-all').click()
+  const first = page.locator('summary').first()
+  assert.ok(!await first.locator('.state').isVisible())
+  await press('1')
+  await press('Enter')
+  assert.equal(await first.locator('.amount').innerText(), '4')
+  assert.equal(await first.locator('.state').innerText(), '2 need you')
+  assert.match(await first.ariaSnapshot(), /4 projects.*2 need you/s)
+  assert.ok(await first.evaluate(node => node.scrollWidth <= node.clientWidth && document.documentElement.scrollWidth <= 320))
+  await press('ArrowDown')
+  assert.equal(await active(), 'group-Community')
+  await press('Enter')
+  assert.equal(await page.locator('summary .state:visible').count(), 1)
+  await press('ArrowDown')
+  assert.equal(await active(), 'group-Home')
+  for (const modifier of ['altKey', 'metaKey', 'ctrlKey']) {
+    for (const key of ['1', 'ArrowDown']) {
+      await page.locator(':focus').dispatchEvent('keydown', { key, [modifier]: true })
+      assert.equal(await active(), 'group-Home')
+    }
+  }
+  await press('/')
+  await press('1')
+  await press('ArrowDown')
+  await press('Enter')
+  assert.equal(await page.locator('#search:focus').inputValue(), '1')
+  await page.locator('#search').fill('Summer fair')
+  await press('Tab')
+  await press('1')
+  assert.equal(await active(), 'group-Community')
+  await press('ArrowDown')
+  assert.equal(await page.locator('.row:focus .name').textContent(), 'Summer fair')
+
+  await page.setViewportSize({ width: 1200, height: 800 })
+  await page.locator('#view-waiting').click()
+  await page.locator('.chat-line').first().waitFor()
+  await page.locator('.row').last().focus()
+  await press('ArrowDown')
+  assert.ok(await page.locator('.chat-line:focus').isVisible())
+  await press('Enter')
+  await page.locator('#demo-chat').waitFor()
+  console.log('Group counts, long names at 320 px, arrow keys, group shortcuts and native Enter checked')
+}
+
 /** Change only the invented response. The demo server cannot open anything. */
 export async function checkDialogs(page: Page, origin: string, mobile: boolean) {
   const name = 'اسم ' + 'Shop'.repeat(240)

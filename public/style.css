@@ -226,6 +226,8 @@ summary::after {
 }
 [dir=rtl] details:not([open]) summary::after { transform: rotate(135deg) }
 details[open] summary::after { transform: translateY(-1px) rotate(45deg) }
+details[open] summary .state { display: none }
+summary .state { color: var(--needs) }
 h2 { font-weight: 500; overflow-wrap: anywhere }
 .amount { font-size: .75rem }
 .vacant { display: block; padding: .375rem .625rem; font-size: .8125rem }
@@ -290,13 +292,13 @@ time:empty { display: none }
 .lane-row[data-state=working] .name { color: var(--working) }
 .lane-row[data-state=to_review] .name { color: var(--done) }
 .lane-row[aria-expanded=true] { background: var(--selected, var(--hover)) }
-.detail { grid-column: 2 / -1; font-size: .75rem; color: var(--muted) }
+.detail { grid-column: 2 / -1; display: flex; gap: .375rem; min-width: 0; white-space: nowrap; font-size: .75rem; color: var(--muted) }
 .detail-pane { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 1rem; align-items: start; padding-inline-start: .75rem }
 .detail-pane h2 { color: var(--muted); font-size: .75rem; padding: 0 .625rem .375rem }
 .detail-pane h3 { margin: 0; padding: .625rem .625rem .125rem; font-weight: 600; color: var(--muted) }
 .detail-pane h3, summary h2 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 /* Truncate at the end of the name even when it runs against the page direction. */
-:is(.name, .chat-line .title, .detail-pane h3, summary h2) > bdi {
+:is(.name, .detail, .chat-line .title, .detail-pane h3, summary h2) > bdi {
   display: block;
   text-align: match-parent;
   overflow: hidden;

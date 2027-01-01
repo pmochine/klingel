@@ -403,29 +403,44 @@ const lanes = /** @type {const} */ (['needs_input', 'working', 'to_review', 'not
 
 /** @param {Group} group */
 function laneOf(group) {
-  return lanes.find(state => group.projects.some(p => state === 'notConnected' ? offline(p) : p.state === state)) ?? 'quiet'
+  for (const lane of lanes) {
+    const matches = group.projects.filter(p => lane === 'notConnected' ? offline(p) : p.state === lane)
+    if (matches.length) return { group, lane, matches }
+  }
+  return { group, lane: /** @type {const} */ ('quiet'), matches: [] }
 }
 
-/** @param {Group} group */
-function laneRow(group) {
-  const lane = laneOf(group)
+/** @param {ReturnType<typeof laneOf>} member */
+function laneRow({ group, lane, matches }) {
   const row = makeButton()
   row.className = 'lane-row'
   row.dataset.key = 'lane-' + group.name
   if (data?.canEdit) row.setAttribute('aria-keyshortcuts', 'F2')
   row.dataset.state = lane
   row.setAttribute('aria-expanded', String(opened === group.name))
-  const details = []
+  const latest = group.projects.map(p => p.updatedAt).filter(date => date !== null).sort().at(-1) ?? null
+  row.append(span('dot', ''), nameSpan('name', group.name), timestamp(latest, true))
+  // Projects with the same priority stay in the configured order.
+  if (lane !== 'quiet' && matches[0]) {
+    const detail = nameSpan('detail', matches[0].name)
+    if (matches.length > 1) {
+      const more = span('more', '+' + digits(matches.length - 1))
+      more.dir = 'ltr'
+      if (lane !== 'notConnected') more.setAttribute('aria-hidden', 'true')
+      detail.append(' ', more)
+    }
+    if (lane !== 'notConnected' && group.projects.some(offline)) detail.append(' · ' + t('notConnected'))
+    row.append(detail)
+  }
+  // Keep the full state counts for screen readers.
+  const counts = []
   for (const [state, key] of /** @type {const} */ ([
     ['needs_input', 'waitingCount'], ['working', 'workingCount'], ['to_review', 'doneCount'],
   ])) {
     const count = group.projects.filter(p => p.state === state).length
-    if (count) details.push(t(key, { count: digits(count) }))
+    if (count) counts.push(t(key, { count: digits(count) }))
   }
-  if (lane !== 'notConnected' && group.projects.some(offline)) details.push(t('notConnected'))
-  const latest = group.projects.map(p => p.updatedAt).filter(date => date !== null).sort().at(-1) ?? null
-  row.append(span('dot', ''), nameSpan('name', group.name), timestamp(latest, true))
-  if (details.length) row.append(span('detail', details.join(document.documentElement.dir === 'rtl' ? '، ' : ', ')))
+  if (counts.length) row.append(span('hidden', counts.join(document.documentElement.dir === 'rtl' ? '، ' : ', ')))
   row.addEventListener('click', () => {
     opened = opened === group.name && narrow.matches ? null : group.name
     render()
@@ -470,31 +485,30 @@ function groupDetail(group) {
 
 /** @param {Group[]} all */
 function waitingView(all) {
+  const grouped = all.map(laneOf)
   if (!all.some(group => group.name === opened)) opened = null
   if (!opened && !narrow.matches) {
-    opened = lanes.flatMap(state => all.filter(group => laneOf(group) === state))[0]?.name ?? null
+    opened = lanes.flatMap(state => grouped.filter(member => member.lane === state))[0]?.group.name ?? null
   }
   const chosen = all.find(group => group.name === opened)
   const list = document.createElement('nav')
   list.setAttribute('aria-label', t('waiting'))
   for (const state of lanes) {
-    const members = all.filter(group => laneOf(group) === state)
+    const members = grouped.filter(member => member.lane === state)
     if (!members.length && state !== 'needs_input') continue
     const lane = document.createElement('section')
     lane.className = 'lane'
     const heading = document.createElement('h2')
     heading.dataset.state = state
-    // Match the project counts in All and in the detail under each group.
     // Quiet is the catch-all for groups, including groups with no projects.
-    const count = state === 'quiet' ? members.length : members.reduce((sum, group) =>
-      sum + group.projects.filter(p => state === 'notConnected' ? offline(p) : p.state === state).length, 0)
+    const count = state === 'quiet' ? members.length : members.reduce((sum, member) => sum + member.matches.length, 0)
     const incomplete = !members.length && all.some(group => group.projects.some(p => p.state === null))
     heading.append((state === 'notConnected' ? t(state) : stateName(state)) + ' ', span('amount', incomplete ? '?' : digits(count)))
     lane.append(heading)
     if (!members.length) lane.append(span('vacant', t(incomplete ? 'unknownStatus' : 'answered')))
-    for (const group of members) {
-      lane.append(laneRow(group))
-      if (narrow.matches && group === chosen) lane.append(groupDetail(group))
+    for (const member of members) {
+      lane.append(laneRow(member))
+      if (narrow.matches && member.group === chosen) lane.append(groupDetail(member.group))
     }
     list.append(lane)
   }
@@ -512,7 +526,16 @@ function groupSection(name, projects, filtered) {
   const title = document.createElement('h2')
   title.append(isolate(name))
   title.title = name
-  summary.append(title, span('amount', digits(projects.length)))
+  const amount = span('amount', digits(projects.length))
+  amount.setAttribute('aria-hidden', 'true')
+  summary.append(title, amount, span('hidden', counted('projects', projects.length)))
+  const waiting = projects.filter(project => project.state === 'needs_input').length
+  if (waiting) {
+    const status = span('state', counted('need', waiting))
+    status.dataset.state = 'needs_input'
+    status.prepend(span('dot', ''))
+    summary.append(status)
+  }
   section.append(summary)
   if (projects.length) section.append(...projects.map(projectRow))
   else section.append(span('vacant', t('noProjects')))
@@ -664,10 +687,29 @@ reset.addEventListener('click', () => {
   render()
   search.focus()
 })
+
+/**
+ * Leave Enter to the native summary, button or link.
+ * @param {string} key @param {HTMLElement} from
+ */
+function navigationTarget(key, from) {
+  const headings = 'summary, .lane-row'
+  if (/^[1-9]$/.test(key)) return groups.querySelectorAll(headings)[Number(key) - 1]
+  if (key !== 'ArrowDown' && key !== 'ArrowUp') return
+  const rows = Array.from(groups.querySelectorAll(
+    headings + ', details[open] .row, .detail-pane .row, button.chat-line, a.chat-line',
+  ))
+  const current = from.closest('.item')?.querySelector('.row') ?? from
+  const index = rows.indexOf(current)
+  if (index < 0) return key === 'ArrowDown' ? rows[0] : rows.at(-1)
+  return rows[index + (key === 'ArrowDown' ? 1 : -1)] ?? current
+}
+
 document.addEventListener('keydown', event => {
-  if (layers.length || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return
+  if (layers.length || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return
   const from = document.activeElement
-  if (event.key === 'F2' && data?.editRevision && from instanceof HTMLElement && from.matches('[aria-keyshortcuts="F2"]')) {
+  if (!(from instanceof HTMLElement) || from.isContentEditable || from.matches('input, textarea, select')) return
+  if (event.key === 'F2' && data?.editRevision && from.matches('[aria-keyshortcuts="F2"]')) {
     event.preventDefault()
     const key = from.dataset.key
     for (const group of data.groups) {
@@ -678,10 +720,15 @@ document.addEventListener('keydown', event => {
       }
     }
   }
-  if (event.key === '/' && document.activeElement !== search) {
+  if (event.key === '/') {
     event.preventDefault()
     search.focus()
     search.select()
+  }
+  const target = navigationTarget(event.key, from)
+  if (target instanceof HTMLElement) {
+    event.preventDefault()
+    target.focus()
   }
 })
 // Remember only the number of open dialogs in browser history. No names, titles or IDs.

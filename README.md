@@ -67,6 +67,10 @@ For projects on this computer, run `npx klingel init --start`. Open `http://127.
 
 Try `npx klingel --demo` for an invented example. Tap **Business**, then **Online shop** to see the discount question. **All** shows the full list. The demo reads no configuration, runs no T3 commands and forgets edits when it stops.
 
+**Who’s waiting?** names the first project with the group’s most urgent state. **+2** means two more projects share that state. In **All**, a folded group shows the number of projects that need you next to the total.
+
+Use **↑** and **↓** to move through visible rows. Press **Enter** to open a project or chat, or to expand a group. Press **1** to **9** to jump to a group in display order. Press **/** to search.
+
 ### Folders and disks
 
 With no folder, `klingel init` offers the projects T3 Code knows here, even on different disks. Choose **Read only** at the [T3 sign-in](https://github.com/pingdotgg/t3code/blob/9384ab0a2108875db4043c17c9e9ed849fda1535/docs/user/outside-agents.md). Klingel revokes access after import. You can also enter folders one per line.
