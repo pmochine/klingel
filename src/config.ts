@@ -49,6 +49,8 @@ export interface Settings {
   port?: number
   t3Port?: number
   t3Frontend?: boolean
+  /** Add new local T3 projects to this file while the page is in use. */
+  t3Projects?: boolean
   herdr?: boolean
   cmux?: boolean
   hosts?: string[]
@@ -134,6 +136,7 @@ function validate(value: unknown): asserts value is Settings {
   require_(value.t3Port === undefined || (typeof value.t3Port === 'number' && Number.isInteger(value.t3Port)
     && value.t3Port >= 1 && value.t3Port <= 65535), 't3Port must be between 1 and 65535')
   require_(optionalBoolean(value.t3Frontend), 't3Frontend must be true or false')
+  require_(optionalBoolean(value.t3Projects), 't3Projects must be true or false')
   require_(optionalBoolean(value.herdr), 'herdr must be true or false')
   require_(optionalBoolean(value.cmux), 'cmux must be true or false')
   require_(value.hosts === undefined || (Array.isArray(value.hosts) && value.hosts.every(host)), 'hosts must list host names, optionally with a port')

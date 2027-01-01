@@ -156,13 +156,19 @@ The page follows your browser language and system theme. Open **Settings** besid
 
 The page supports English, German, Spanish, French, Italian, Brazilian Portuguese, Dutch, Polish, Turkish, Ukrainian, Arabic (right to left), Japanese, Korean and Simplified Chinese. Other languages fall back to English. The command line stays in English.
 
+## New T3 Code projects
+
+Set `"t3Projects": true` in `config.json` to add new local T3 Code projects while the page is in use. Klingel looks every 30 seconds. A title such as **Shop · Website** goes into your **Shop** group. Other projects join the group for their parent folder. To keep a project off the page, hide it. If you delete its entry, it comes back.
+
+This option reads the project table in T3 Code’s local database, without writing to it. The format is private, so a T3 Code update can break it. Your existing list then stays as it is. It needs Node.js 22.13 or later.
+
 ## T3 Code sidebar (experimental)
 
 On macOS, `klingel t3-frontend [folder]` copies the built frontend from T3 Code (Beta) in Applications. It leaves the app alone. The default folder is `~/.local/share/klingel/t3-frontend`. Keep it private. A custom frontend runs with T3 Code’s desktop permissions.
 
 1. Set `"t3Frontend": true` in `config.json` and run Klingel on its configured port. Only `t3code://app` can embed the local sidebar. Embedding is off by default.
 2. Run `klingel t3-frontend`. Save unsent work. In T3 Code choose **View → Use Custom Frontend…**, paste the printed path and choose **Trust and Use**.
-3. Click a chat to open it. The top button or **⌥⌘K** hides the sidebar completely. The Klingel button beside the window controls brings it back. Its red number counts the projects that need you. Click a project without chats to open it in T3 Code. For projects on other computers, start new chats in T3 Code.
+3. Click a chat to open it. The top button or **⌥⌘K** hides the sidebar completely. The bell beside the window controls brings it back. Its red number counts the projects that need you. Click a project without chats to open it in T3 Code. For projects on other computers, start new chats in T3 Code.
 
 After a T3 Code update or port change, repeat the command. It replaces the entire marked folder. To switch back, choose **View → Restore Bundled Frontend** and remove the setting.
 

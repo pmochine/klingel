@@ -1,5 +1,6 @@
 import { readFile, stat } from 'node:fs/promises'
 import { catalog, parseSettings, readSettings, type Settings } from './config.ts'
+import { followed, listProjects } from './follow.ts'
 import { saveSettings } from './init.ts'
 import type { Log } from './log.ts'
 import { createOverview, type Overview, type Sample } from './overview.ts'
@@ -32,7 +33,7 @@ export function fixed(settings: Settings, overview = createOverview(catalog(sett
 }
 
 /** Reloads the configuration when the file changes, so `init` needs no restart. */
-export function watched(file: string, log: Log, session?: T3Session) {
+export function watched(file: string, log: Log, session?: T3Session, list = listProjects, now = Date.now) {
   const remotes = createRemotes(undefined, Date.now, session)
   const history = new Map<string, Sample<ThreadList>>()
   function load({ settings, raw }: ReturnType<typeof readSettings>): Live {
@@ -67,7 +68,30 @@ export function watched(file: string, log: Log, session?: T3Session) {
       if (!live.configError) log('config')
       live = { ...live, configError: true }
     }
+    void look()
     return live
+  }
+  // Runs beside the answer. The next reload notices the changed file.
+  let lastLook: number | undefined
+  let looking = false
+  let failed = false
+  async function look() {
+    const { settings } = live
+    const raw = previous
+    if (!settings.t3Projects || live.configError || looking || (lastLook !== undefined && now() - lastLook < 30_000)) return
+    looking = true
+    lastLook = now()
+    try {
+      const draft = await followed(settings, await list())
+      // An edit in the meantime wins. The next look starts from it.
+      if (draft && raw === previous) saveSettings(file, raw, draft)
+      failed = false
+    } catch {
+      if (!failed) log('projects')
+      failed = true
+    } finally {
+      looking = false
+    }
   }
   let pending: Promise<Live> | undefined
   return Object.assign(() => live, {

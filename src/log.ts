@@ -6,6 +6,7 @@ const messages = {
   error: 'Request failed.',
   open: 'Could not open a project.',
   config: 'Configuration is invalid. Keeping the last good one.',
+  projects: 'Could not add new T3 Code projects.',
   crash: 'Unexpected error. Server stopped.',
 }
 
