@@ -8,6 +8,7 @@ import { commandName } from '../src/meta.ts'
 import { fixed } from '../src/live.ts'
 import { serve } from '../src/server.ts'
 import { checkDisks, diskExample } from './browser-disks.ts'
+import { checkFrontend } from './browser-frontend.ts'
 import { checkMachines, machineExample } from './browser-machines.ts'
 import { editByKeyboard, editByTouch } from './editing.ts'
 import { example } from './example.ts'
@@ -359,6 +360,7 @@ async function checkOpeningAndSetup(browser: Browser) {
 
 const browser = await (useWebKit ? webkit : chromium).launch()
 try {
+  await checkFrontend(browser, addressOf(nothing))
   await checkOpeningAndSetup(browser)
   await checkUpdates(browser)
   const errors: string[] = []

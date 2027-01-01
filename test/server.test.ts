@@ -17,10 +17,10 @@ const host = 'desk.test.ts.net:8453'
 const login = 'reader@example.org'
 const identity = { Host: host, 'Tailscale-User-Login': login }
 
-async function setup(t: TestContext) {
+async function setup(t: TestContext, t3Frontend = false) {
   const file = join(home(t).folder, 'test.log')
   const log = logger(file)
-  const settings = { hosts: [host], allowedLogins: [login], groups: [
+  const settings = { t3Frontend, hosts: [host], allowedLogins: [login], groups: [
     { name: 'Color', projects: [
       { name: 'Ink', path: '/sample/secret', hidden: true },
       { name: 'Press', path: '/sample/visible' },
@@ -140,4 +140,38 @@ test('Hidden projects are absent from API and log, errors leak no paths or title
   assert.doesNotMatch(readFileSync(file, 'utf8'), /Ink|secret|sample|private|example\.org/)
   for (let i = 0; i < 3100; i++) log('error')
   assert.ok(statSync(file).size <= 128 * 1024)
+})
+
+test('Only the opt-in loopback sidebar accepts the T3 desktop ancestor', async t => {
+  const live = fixed({ groups: [], hosts: [host], allowedLogins: [login] })
+  const server = await serve({ live, port: 0 })
+  t.after(() => { server.close(); server.closeAllConnections() })
+  const address = server.address()
+  assert.ok(address && typeof address !== 'string')
+  const origin = 'http://127.0.0.1:' + address.port
+  async function policy(path = '/?t3', permitted = false) {
+    const response = await fetch(origin + path)
+    const csp = response.headers.get('content-security-policy')!
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('x-frame-options'), permitted ? null : 'DENY')
+    assert.equal(response.headers.get('access-control-allow-origin'), null)
+    assert.equal(response.headers.get('cross-origin-resource-policy'), 'same-origin')
+    assert.match(csp, /script-src 'self'; style-src 'self'; connect-src 'self'/)
+    assert.equal(csp.split('; ').at(-1), permitted ? 'frame-ancestors t3code://app' : "frame-ancestors 'none'")
+  }
+  await policy()
+  live().settings.t3Frontend = true
+  await policy('/?t3', true)
+  await policy('/')
+  await policy('/?t3&other')
+  await policy('/api/projects')
+  live().configError = true
+  await policy()
+})
+
+test('A proxy cannot use the sidebar exception', async t => {
+  const { query } = await setup(t, true)
+  const { headers, code } = await query(identity, 'GET', '/?t3')
+  assert.equal(code, 200)
+  assert.equal(headers['x-frame-options'], 'DENY')
 })

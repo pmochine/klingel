@@ -42,6 +42,9 @@ const mac = navigator.platform.startsWith('Mac') && !phone
 const app = mac || phone
 // Only the page on the machine itself can open windows. Elsewhere there are links.
 const local = ['127.0.0.1', 'localhost'].includes(location.hostname)
+const embedded = window !== parent && location.search === '?t3' && location.hostname === '127.0.0.1'
+const desktop = 't3code://app'
+if (embedded) document.documentElement.classList.add('embedded')
 const storageKey = 'folded'
 const viewKey = 'view'
 const narrow = matchMedia('(max-width: 44rem)')
@@ -171,17 +174,26 @@ async function connected(project) {
 
 /** @param {HTMLAnchorElement} link @param {ProjectView} project */
 function guard(link, project) {
-  if (project.machine) return
+  if (project.machine && !embedded) return
   // The drive may have disappeared since the last refresh.
   link.addEventListener('click', async event => {
     event.preventDefault()
     if (opening.has(project.id)) return
     opening.add(project.id)
     try {
-      const online = await connected(project)
+      const online = project.machine || await connected(project)
       if (!link.isConnected || link.closest('dialog:not([open])')) return
       if (!online) return unavailable(link, project)
-      location.assign(link.href)
+      if (!embedded) return location.assign(link.href)
+      // Only IDs cross the frame boundary. Never send titles, paths or prompts.
+      const target = new URL(link.href)
+      if (target.host === 'threads') {
+        const [, environment = '', thread = ''] = target.pathname.split('/')
+        parent.postMessage({ type: 'thread', environment: decodeURIComponent(environment), id: decodeURIComponent(thread) }, desktop)
+      } else {
+        parent.postMessage({ type: 'project', environment: target.searchParams.get('environmentId'), id: target.searchParams.get('projectId') }, desktop)
+      }
+      if (dialog.open) dismiss(dialog)
     } catch {
       showToast(project.name, 'T3 Code', true)
     } finally {
@@ -192,7 +204,7 @@ function guard(link, project) {
 
 /** @param {ProjectView} project */
 function byLink(project) {
-  return !!project.machine || !!data?.linksOnly
+  return embedded || !!project.machine || !!data?.linksOnly
 }
 
 /** @param {ProjectView} project */
@@ -371,7 +383,7 @@ function showChats(project) {
       link.append(link.title)
       chats.append(link)
     } else if (!project.threads.length && project.t3.asOf) note(t('noDraft'))
-    note(t('environmentHint'))
+    if (!embedded) note(t('environmentHint'))
   } else if (local || data?.demo) {
     const actions = document.createElement('div')
     actions.className = 'choices'
@@ -597,7 +609,7 @@ function render() {
   const key = active instanceof HTMLElement && active.dataset.key
   const projects = data?.groups.flatMap(group => group.projects) ?? []
   showNotice(projects)
-  element('environment-hint').hidden = !(data?.linksOnly || projects.some(project => project.machine))
+  element('environment-hint').hidden = embedded || !(data?.linksOnly || projects.some(project => project.machine))
   names.access(data?.canEdit === true)
   if (!data) {
     if (dialog.open) dismiss(dialog)
@@ -744,13 +756,14 @@ function present(modal, from) {
   if (modal.open || goingBack) return
   modal.showModal()
   layers.push({ modal, from })
-  history.pushState({ dialogs: layers.length }, '')
+  if (!embedded) history.pushState({ dialogs: layers.length }, '')
 }
 
 /** @param {HTMLDialogElement} modal */
 function dismiss(modal) {
   const index = layers.findIndex(layer => layer.modal === modal)
   if (index < 0 || goingBack) return
+  if (embedded) return closeLayers(index)
   goingBack = true
   history.go(index - layers.length)
 }
@@ -759,7 +772,11 @@ window.addEventListener('popstate', event => {
   // A fast tap on the same row after browser Back can still have a click count of two.
   returnedByBack = !goingBack
   goingBack = false
-  const depth = event.state?.dialogs ?? 0
+  closeLayers(event.state?.dialogs ?? 0)
+})
+
+/** @param {number} depth */
+function closeLayers(depth) {
   for (const { modal, from } of layers.splice(depth).reverse()) {
     modal.close()
     names.closed(modal)
@@ -769,7 +786,7 @@ window.addEventListener('popstate', event => {
     else if (from.isConnected) from.focus({ preventScroll: true })
     else if (from.dataset.key) restoreFocus(from.dataset.key)
   }
-})
+}
 
 // The second half of a double click can land on the newly opened dialog or its backdrop.
 document.addEventListener('click', event => {
@@ -873,4 +890,5 @@ document.addEventListener('visibilitychange', () => {
   } else void refresh()
 })
 await setupLanguage(render)
+if (embedded) parent.postMessage({ type: 'ready' }, desktop)
 void refresh()

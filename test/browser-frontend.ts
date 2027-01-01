@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict'
+import type { Browser } from 'playwright'
+import { wrapFrontend } from '../src/frontend.ts'
+import { serve } from '../src/server.ts'
+import { machineExample } from './browser-machines.ts'
+
+export async function checkFrontend(browser: Browser, parentOrigin: string) {
+  const live = await machineExample()
+  live().settings.t3Frontend = true
+  const server = await serve({ live, port: 0, linksOnly: false })
+  const context = await browser.newContext({ viewport: { width: 1300, height: 800 }, locale: 'en' })
+  try {
+    const address = server.address()
+    assert.ok(address && typeof address !== 'string')
+    const origin = 'http://127.0.0.1:' + address.port
+    const html = wrapFrontend(`<!doctype html><html><style>body{width:100%;height:100vh;margin:0}</style><body>
+      <div id="root"></div><button style="position:fixed;inset:0">Workspace</button></body></html>`, address.port)
+    const page = await context.newPage()
+    page.setDefaultTimeout(7500)
+    const writes: string[] = []
+    let offline = false
+    await page.route('**/*', async route => {
+      const request = route.request()
+      const url = new URL(request.url())
+      if (request.method() !== 'GET') writes.push(url.pathname)
+      if (url.origin === parentOrigin) return route.fulfill({ contentType: 'text/html', body: html })
+      if (url.origin !== origin || offline) return route.abort()
+      if (url.pathname !== '/' && url.pathname !== '/app.js') return route.continue()
+      // Browsers lack Electron's registered scheme. Substitute only the test parent.
+      const response = await route.fetch()
+      const headers = response.headers()
+      headers['content-security-policy'] = headers['content-security-policy']!.replace('t3code://app', parentOrigin)
+      return route.fulfill({ response, headers, body: (await response.text()).replace('t3code://app', parentOrigin) })
+    })
+    await page.goto(parentOrigin)
+    const frame = page.frameLocator('#project-list')
+    const toggle = page.locator('[aria-controls=project-list]')
+    const workspace = page.getByText('Workspace', { exact: true })
+    await frame.locator('#view-all').click()
+    assert.equal((await page.locator('#project-list').boundingBox())?.y, 52)
+    assert.equal((await workspace.boundingBox())?.x, 300)
+    assert.equal((await workspace.boundingBox())?.width, 1000)
+    const rows = frame.locator('.row')
+    await rows.first().click()
+    await page.waitForURL(parentOrigin + '/#/here/red')
+    await rows.filter({ hasText: 'Gifts' }).click()
+    await frame.locator('a.chat').last().click()
+    await page.waitForURL(parentOrigin + '/#/white/gold')
+    await frame.locator('#chooser').waitFor({ state: 'hidden' })
+    await rows.filter({ hasText: 'Posters' }).click()
+    await page.getByText('Start a new chat', { exact: false }).waitFor()
+    const rejected = await page.evaluate(origin => {
+      const frame = document.querySelector('iframe')!.contentWindow
+      const valid = { type: 'thread', environment: 'ink', id: 'one' }
+      const send = (data: unknown, from = origin, source: Window | null = frame) =>
+        dispatchEvent(new MessageEvent('message', { source, origin: from, data }))
+      send(valid, origin + '0')
+      send(valid, origin, window)
+      for (const data of [null, [], { ...valid, type: 'url' }, { ...valid, prompt: 'x' },
+        { ...valid, environment: 'settings' }, { ...valid, environment: 'x/y' },
+        ...['', 1, '..', 'a/../b', 'x?prompt=x', 'x#y', 'x\\y', 'x'.repeat(513)].map(id => ({ ...valid, id }))]) send(data)
+      const before = location.hash
+      send({ ...valid, environment: 'ink:1', id: 'a/b%3A1' })
+      return [before, location.hash]
+    }, origin)
+    assert.deepEqual(rejected, ['#/white/gold', '#/ink%3A1/a%2Fb%253A1'])
+    await toggle.click()
+    await page.reload()
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
+    assert.ok((await workspace.boundingBox())!.width > 1250)
+    await toggle.click()
+    offline = true
+    await page.reload()
+    await workspace.click()
+    const retry = page.getByText('Retry', { exact: true })
+    await retry.waitFor()
+    offline = false
+    await retry.click()
+    await frame.locator('#view-all').click()
+    assert.deepEqual(writes, [])
+    console.log('Sidebar, fixed dialogs, chat navigation, rejected messages, collapse and offline recovery checked')
+  } finally {
+    await context.close()
+    live().overview.stop()
+    server.close()
+    server.closeAllConnections()
+  }
+}

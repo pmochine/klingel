@@ -492,3 +492,18 @@ footer { margin-top: 3rem; text-align: center; font-size: .6875rem; color: var(-
   .detail-pane { grid-template-columns: minmax(0, 1fr); gap: .75rem; padding: .5rem 0 .75rem; padding-inline-start: .75rem }
   #total, kbd { display: none }
 }
+
+/* The desktop panel has its own title bar and a narrow, monochrome list. */
+html.embedded { --paper: #fff; --gutter: .625rem }
+html.embedded[data-scheme=dark] { --paper: #000 }
+.embedded body { padding-top: 0; font-size: .8125rem }
+.embedded .search input { font-size: .875rem }
+.embedded .brand { order: 4; margin: 0 }
+.embedded .search { flex: 1 1 75%; width: auto; min-width: 0 }
+.embedded .brand :is(img, h1) { display: none }
+.embedded #views button { padding-inline: .5rem }
+.embedded #attention { margin-inline-start: auto; padding-inline: .375rem; gap: .25rem }
+.embedded header { gap: .375rem }
+.embedded .row .name { font: inherit }
+.embedded footer { margin: 2rem auto 0; max-width: 24ch }
+.embedded .detail-pane { padding-inline-start: .25rem }

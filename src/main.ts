@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util'
 import { command } from './cli.ts'
 import { ConfigError, readSettings } from './config.ts'
 import { demo } from './demo.ts'
+import { frontend } from './frontend.ts'
 import { init } from './init.ts'
 import { watched } from './live.ts'
 import { logger } from './log.ts'
@@ -43,6 +44,7 @@ const usage = 'Usage:\n' + [
   ['show [--group] <name>', 'show a hidden project or group'],
   ['edit', 'print the configuration path and open $VISUAL or $EDITOR if set'],
   ['service install|uninstall', 'run at login (macOS)'],
+  ['t3-frontend [folder]', 'copy the T3 Code frontend with a sidebar (experimental)'],
   ['--version', ''],
 ].map(([args, text]) => `  ${commandName} ${args!.padEnd(28)} ${text}`.trimEnd()).join('\n') + `\n\nUse --machine with init, list, path, open, rename, move, hide or show.\nExample: ${commandName} list --machine Workshop`
 
@@ -135,7 +137,7 @@ async function main(argv: string[]) {
   const allowed: Record<string, string[]> = {
     start: ['demo', 'port', 'log', 't3-port'],
     init: ['yes', 'machine', 'depth', 'recent', 'ssh', 'start', 'port', 't3', 'linked', 't3-port'],
-    list: ['json', 'machine'], path: ['machine'], open: ['herdr', 'machine'], service: [],
+    list: ['json', 'machine'], path: ['machine'], open: ['herdr', 'machine'], service: [], 't3-frontend': [],
     relocate: ['disk', 'machine'], rename: ['group', 'machine'], move: ['machine'], hide: ['group', 'machine'], show: ['group', 'machine'], edit: [],
   }
   const key = name ?? 'start'
@@ -161,6 +163,10 @@ async function main(argv: string[]) {
   if (name === 'rename' || name === 'move' || name === 'hide' || name === 'show') {
     if (rest.length !== (name === 'rename' || name === 'move' ? 2 : 1)) throw new UsageError()
     return console.log(change(name, rest[0]!, rest[1], values.group, configPath, values.machine))
+  }
+  if (name === 't3-frontend') {
+    if (rest.length > 1) throw new UsageError()
+    return frontend(rest[0])
   }
   if (name === 'service') {
     if (rest.length !== 1) throw new UsageError()

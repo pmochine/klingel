@@ -156,6 +156,16 @@ The page follows your browser language and system theme. Open **Settings** besid
 
 The page supports English, German, Spanish, French, Italian, Brazilian Portuguese, Dutch, Polish, Turkish, Ukrainian, Arabic (right to left), Japanese, Korean and Simplified Chinese. Other languages fall back to English. The command line stays in English.
 
+## T3 Code sidebar (experimental)
+
+On macOS, `klingel t3-frontend [folder]` copies the built frontend from T3 Code (Beta) in Applications. It leaves the app alone. The default folder is `~/.local/share/klingel/t3-frontend`. Keep it private. A custom frontend runs with T3 Code’s desktop permissions.
+
+1. Set `"t3Frontend": true` in `config.json` and run Klingel on its configured port. Only `t3code://app` can embed the local sidebar. Embedding is off by default.
+2. Run `klingel t3-frontend`. Save unsent work. In T3 Code choose **View → Use Custom Frontend…**, paste the printed path and choose **Trust and Use**.
+3. Click a chat to open it. The top button hides or shows the sidebar. Start new chats in T3 Code. Version 0.1.18 has no route for a blank draft in a specific project.
+
+After a T3 Code update or port change, repeat the command. It replaces the entire marked folder. To switch back, choose **View → Restore Bundled Frontend** and remove the setting.
+
 ## Phone access (optional)
 
 The server only listens on `127.0.0.1`. To reach it from your phone, use [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve). It stays inside your tailnet. Never use Funnel, which publishes to the whole internet.

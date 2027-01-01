@@ -33,11 +33,16 @@ const headers = {
     "img-src 'self'", "manifest-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
   ].join('; '),
   'X-Content-Type-Options': 'nosniff',
-  'X-Frame-Options': 'DENY',
   'Cross-Origin-Resource-Policy': 'same-origin',
   'Referrer-Policy': 'no-referrer',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
   'Cache-Control': 'no-store',
+}
+
+const blocked = { ...headers, 'X-Frame-Options': 'DENY' }
+const sidebar = {
+  ...headers,
+  'Content-Security-Policy': headers['Content-Security-Policy'].replace("frame-ancestors 'none'", 'frame-ancestors t3code://app'),
 }
 
 function proxied(request: IncomingMessage) {
@@ -124,8 +129,8 @@ export async function serve({ live, port, demo = false, log = logger(), open, li
   const server = createServer({
     requireHostHeader: false, headersTimeout: 5_000, requestTimeout: 10_000,
   }, async (request, response) => {
-    function send(code: number, data: string | Buffer, type = 'text/plain; charset=utf-8') {
-      response.writeHead(code, { ...headers, 'Content-Type': type, 'Content-Length': Buffer.byteLength(data) })
+    function send(code: number, data: string | Buffer, type = 'text/plain; charset=utf-8', policy: typeof headers = blocked) {
+      response.writeHead(code, { ...policy, 'Content-Type': type, 'Content-Length': Buffer.byteLength(data) })
       response.end(request.method === 'HEAD' ? undefined : data)
     }
     try {
@@ -222,7 +227,9 @@ export async function serve({ live, port, demo = false, log = logger(), open, li
         const data = readFileSync(new URL('../public' + file, import.meta.url))
         files.set(path, /\.(html|webmanifest)$/.test(file) ? Buffer.from(fillNames(data.toString())) : data)
       }
-      send(200, files.get(path)!, type)
+      const embed = request.url === '/?t3' && settings.t3Frontend === true && !configError && !proxied(request)
+        && request.headers.host === new URL('http://127.0.0.1:' + request.socket.localPort).host
+      send(200, files.get(path)!, type, embed ? sidebar : blocked)
     } catch {
       log('error')
       if (!response.headersSent) send(500, 'Data not available')
