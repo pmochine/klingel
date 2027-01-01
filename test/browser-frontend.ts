@@ -7,7 +7,8 @@ import { machineExample } from './browser-machines.ts'
 export async function checkFrontend(browser: Browser, parentOrigin: string) {
   const live = await machineExample()
   live().settings.t3Frontend = true
-  const server = await serve({ live, port: 0, linksOnly: false })
+  const opened: string[] = []
+  const server = await serve({ live, port: 0, linksOnly: false, open: async (place, target) => { opened.push(place + ' ' + target.path) } })
   const context = await browser.newContext({ viewport: { width: 1300, height: 800 }, locale: 'en' })
   try {
     const address = server.address()
@@ -49,6 +50,12 @@ export async function checkFrontend(browser: Browser, parentOrigin: string) {
     await frame.locator('#chooser').waitFor({ state: 'hidden' })
     await rows.filter({ hasText: 'Posters' }).click()
     await page.getByText('Start a new chat', { exact: false }).waitFor()
+    // A local project opens through the server, which asks T3 Code for the folder.
+    const plus = frame.locator('.item').first().locator('.quick')
+    await rows.first().hover()
+    await Promise.all([page.waitForResponse('**/api/open'), plus.click()])
+    assert.deepEqual(opened, ['t3 /sample/catalog'])
+    assert.deepEqual(writes.splice(0), ['/api/open'])
     const rejected = await page.evaluate(origin => {
       const frame = document.querySelector('iframe')!.contentWindow
       const valid = { type: 'thread', environment: 'ink', id: 'one' }
@@ -71,6 +78,19 @@ export async function checkFrontend(browser: Browser, parentOrigin: string) {
     const button = (await toggle.boundingBox())!
     assert.ok(button.x >= 80 && button.x + button.width <= 120 && button.y + button.height <= 52)
     assert.equal(await page.evaluate(() => getComputedStyle(document.body).getPropertyValue('--desktop-window-controls-inset')), '120px')
+    const badge = toggle.locator('b')
+    await badge.waitFor()
+    const waiting = live().overview.snapshot().groups.flatMap(group => group.projects).filter(p => p.state === 'needs_input').length
+    assert.ok(waiting > 0)
+    assert.equal(await badge.innerText(), String(waiting))
+    assert.match((await toggle.getAttribute('aria-label'))!, new RegExp(waiting + ' waiting'))
+    await page.evaluate(origin => {
+      const source = document.querySelector('iframe')!.contentWindow
+      for (const data of [{ type: 'waiting', count: -1 }, { type: 'waiting', count: '<b>' }, { type: 'waiting', count: 7, x: 1 }]) {
+        dispatchEvent(new MessageEvent('message', { source, origin, data }))
+      }
+    }, origin)
+    assert.equal(await badge.innerText(), String(waiting))
     await page.evaluate(() => document.getElementById('root')!.setAttribute('data-window-fullscreen', ''))
     assert.ok((await toggle.boundingBox())!.x < 46)
     await page.evaluate(() => document.getElementById('root')!.removeAttribute('data-window-fullscreen'))

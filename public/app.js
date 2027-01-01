@@ -128,7 +128,7 @@ const opening = new Set()
 /** @param {HTMLElement} from @param {ProjectView} project @param {'t3' | 'herdr'} place */
 async function openProject(from, project, place) {
   if (data?.demo) return demoChat(from, project)
-  if (byLink(project)) return
+  if (byLink(project) && !opensHere(project)) return
   const key = place + '-' + project.id
   if (opening.has(key)) return
   opening.add(key)
@@ -148,6 +148,14 @@ async function openProject(from, project, place) {
   } finally {
     opening.delete(key)
   }
+}
+
+/**
+ * The sidebar cannot create a blank chat itself, but this computer can ask T3 Code to open the folder.
+ * @param {ProjectView} project
+ */
+function opensHere(project) {
+  return embedded && !project.machine && !data?.linksOnly
 }
 
 /** @param {ProjectView} project */
@@ -190,6 +198,8 @@ function guard(link, project) {
       if (target.host === 'threads') {
         const [, environment = '', thread = ''] = target.pathname.split('/')
         parent.postMessage({ type: 'thread', environment: decodeURIComponent(environment), id: decodeURIComponent(thread) }, desktop)
+      } else if (opensHere(project)) {
+        return void openProject(link, project, 't3')
       } else {
         parent.postMessage({ type: 'project', environment: target.searchParams.get('environmentId'), id: target.searchParams.get('projectId') }, desktop)
       }
@@ -645,6 +655,7 @@ function render() {
   element('total').textContent = counted('projects', projects.length)
   element('badge').hidden = !data.demo
   document.title = required ? '(' + digits(required) + ') ' + product : product
+  if (embedded) parent.postMessage({ type: 'waiting', count: disconnected ? 0 : required }, desktop)
   const unknown = results.length > 0 && (results.every(project => project.state === null) || (!needed && results.some(offline)))
   element('needed').textContent = unknown ? t('unknownStatus') : counted('need', needed)
   filter.disabled = unknown && !needsOnly
