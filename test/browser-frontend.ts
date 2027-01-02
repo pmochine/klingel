@@ -36,7 +36,7 @@ export async function checkFrontend(browser: Browser, parentOrigin: string) {
     })
     await page.goto(parentOrigin)
     const frame = page.frameLocator('#project-list')
-    const toggle = page.locator('[aria-controls=project-list]')
+    const toggle = page.locator('#project-panel .toggle')
     const workspace = page.getByText('Workspace', { exact: true })
     await frame.locator('.row').first().waitFor()
     assert.equal((await page.locator('#project-list').boundingBox())?.y, 52)
@@ -123,8 +123,15 @@ export async function checkFrontend(browser: Browser, parentOrigin: string) {
     assert.equal(await toggle.getAttribute('aria-expanded'), 'true')
     await frame.locator('#search').click()
     await page.keyboard.press('Alt+Meta+KeyK')
-    await page.locator('[aria-controls=project-list][aria-expanded=false]').waitFor()
+    await page.locator('.toggle[aria-expanded=false]').waitFor()
     await toggle.click()
+    // The bell and its name fold the list, too. The same spot opens it again.
+    const bell = (await page.locator('#project-panel .logo').boundingBox())!
+    const spot = [bell.x + bell.width / 2, bell.y + bell.height / 2] as const
+    await page.mouse.click(...spot)
+    await page.locator('.toggle[aria-expanded=false]').waitFor()
+    await page.mouse.click(...spot)
+    await page.locator('.toggle[aria-expanded=true]').waitFor()
     offline = true
     await page.reload()
     await workspace.click()

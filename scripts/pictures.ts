@@ -33,7 +33,7 @@ async function film(page: Page, states: Map<string, State>): Promise<Film> {
   let tick = 0
   const list = page.frameLocator('#project-list')
   const row = (name: string) => list.locator('.row').filter({ hasText: name })
-  const toggle = page.locator('[aria-controls=project-list]')
+  const toggle = page.locator('#project-panel .toggle')
   async function take(hold: number) {
     const png = await page.screenshot({ caret: 'initial' })
     shots.push({ at: tick, image: png.toString('base64') })
@@ -82,7 +82,7 @@ async function film(page: Page, states: Map<string, State>): Promise<Film> {
   say('Need the room? ', 'Hide it.')
   await take(4)
   await click(toggle, 9)
-  await page.locator('[aria-controls=project-list][aria-expanded=false]').waitFor()
+  await page.locator('.toggle[aria-expanded=false]').waitFor()
   await take(14)
   await change('Kitchen', 'needs_input')
   await page.evaluate(() => { dispatchEvent(new CustomEvent('ring', { detail: 'Kitchen-0' })) })

@@ -4,6 +4,7 @@
 
 - There is one view now: all projects in their groups, in a fixed order. **Who’s waiting?**, **All** and the sections by state are gone.
 - A project with a question shows its name in red at the top. Click it to open the chat. **+2** shows only the projects that need you. Groups show their red number while they are open, too.
+- Click the bell or the name to fold the T3 Code sidebar, and click the bell again to open it.
 - The header stays in place while you scroll. Running projects have a blue dot and no longer repeat the word.
 - A question from a local subagent turns its main chat red after about 30 seconds. Before, it looked like running work.
 - herdr, cmux, **to review** and `open --herdr` are gone. Old configuration files still load. Their `herdr`, `cmux`, `session`, `workspace` and `open` fields have no effect.
