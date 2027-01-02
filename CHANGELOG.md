@@ -5,6 +5,7 @@
 - There is one view now: all projects in their groups, in a fixed order. A folded group shows only the projects where something happens. Groups start folded. **Who’s waiting?**, **All** and the sections by state are gone.
 - Projects show **Input**, **Working**, **Done** or **Failed** with the marks and colors of T3 Code. **Done** needs `"t3Projects": true`, which now also reads two dates per chat from T3 Code's local database.
 - The sidebar inside T3 Code takes the colors of the current T3 Code theme, such as Ember or your own. It highlights the project of the open chat.
+- On a busy Mac, the login service no longer runs at background priority, so its reads finish in time. The page warns about old data only after two minutes. Run `klingel service install` again to update the service.
 - Click the bell or the name to fold the T3 Code sidebar, and click the bell again to open it.
 - The header stays in place while you scroll.
 - A question from a local subagent shows **Input** on its main chat after about 30 seconds. Before, it looked like running work.

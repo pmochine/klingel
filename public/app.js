@@ -120,6 +120,14 @@ function active(state) {
   return !!state && state !== 'quiet'
 }
 
+/**
+ * A single slow read is no news. Warn only when the list could really be wrong.
+ * @param {ProjectView} project
+ */
+function outdated({ t3 }) {
+  return t3.status === 'unavailable' || (t3.status === 'stale' && !!t3.asOf && Date.now() - Date.parse(t3.asOf) > 120_000)
+}
+
 /** @param {ProjectView} project */
 function onScreen(project) {
   return !!here && project.threads.some(thread => thread.id === here)
@@ -368,7 +376,7 @@ function projectRow(project) {
     count.setAttribute('aria-label', counted('chats', project.threads.length))
     primary.append(count)
   }
-  if (['stale', 'unavailable'].includes(project.t3.status) && !project.machine && !offline(project)) {
+  if (outdated(project) && !project.machine && !offline(project)) {
     const warning = span('warning', '!')
     warning.title = t('incomplete')
     warning.setAttribute('aria-label', warning.title)
@@ -511,7 +519,7 @@ function showNotice(projects) {
   const localProjects = projects.filter(project => !project.machine && !offline(project))
   const notFound = localProjects.some(p => p.t3.problem === 'missing')
   if (notFound) notes.push(t('missing'))
-  const old = localProjects.filter(p => p.t3.status === 'stale' && p.t3.asOf).map(p => p.t3.asOf ?? '').sort()[0]
+  const old = localProjects.filter(p => p.t3.status === 'stale' && outdated(p)).map(p => p.t3.asOf ?? '').sort()[0]
   const unavailable = localProjects.filter(p => p.t3.status === 'unavailable').length
   if (old) notes.push(t('stale', { source: 'T3', time: lastSeen(old) }))
   if (unavailable && !notFound) notes.push(t(unavailable === localProjects.length ? 'down' : 'partial', { source: 'T3 Code' }))

@@ -57,7 +57,8 @@ export function agent({ home, node, script, searchPath }: Service, programs: str
     RunAtLoad: true,
     KeepAlive: { SuccessfulExit: false },
     ThrottleInterval: 20,
-    ProcessType: 'Background',
+    // Background priority starves the reads on a busy computer, and the list grows old.
+    ProcessType: 'Standard',
     Umask: 0o077,
     // The application limits its own log. No second, unlimited one.
     StandardOutPath: '/dev/null',

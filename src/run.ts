@@ -22,7 +22,7 @@ export function unknownProject(stderr: string) {
   return /^No T3 Code project matches '.+'\. Pass a project id or a path inside a project\.$/m.test(stderr)
 }
 
-export function readJson(command: string, args: string[], timeout = 5_000): Promise<unknown> {
+export function readJson(command: string, args: string[], timeout = 10_000): Promise<unknown> {
   return new Promise((resolve, reject) => {
     execFile(command, args, {
       shell: false,
