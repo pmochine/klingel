@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.2.0 (2027-01-02)
 
 - There is one view now: all projects in their groups, in a fixed order. A folded group shows only the projects where something happens. Groups start folded. **Who’s waiting?**, **All** and the sections by state are gone.
 - Projects show **Input**, **Working**, **Done** or **Failed** with the marks and colors of T3 Code. **Done** needs `"t3Projects": true`, which now also reads two dates per chat from T3 Code's local database.
