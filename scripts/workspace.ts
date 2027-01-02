@@ -3,7 +3,7 @@
 interface Chat { id: string, title: string, project: string, state: string, messages: [who: 'you' | 'agent' | 'tool', text: string][] }
 
 const chats: Chat[] = [
-  { id: 'Online shop-0', title: 'Weekend discount', project: 'Online shop', state: 'Waiting', messages: [
+  { id: 'Online shop-0', title: 'Weekend discount', project: 'Online shop', state: 'Input', messages: [
     ['you', 'Add a 20% weekend discount to the shop.'],
     ['tool', 'Read 6 files, changed 2'],
     ['agent', 'The discount is ready and starts on Friday at 6 pm. The price shows on the product page and in the cart.'],
@@ -28,8 +28,8 @@ const picture = (path: string, size = 16) => `<svg width="${size}" height="${siz
 
 export function workspace(scheme: 'light' | 'dark') {
   return `<!doctype html><html lang="en" class="${scheme}"><meta charset="utf-8"><style>
-    :root { --back:#fff; --text:#26262a; --soft:#77777f; --line:#ececef; --pick:#f1f1f3; --bubble:#f1f1f3; --blue:#2563eb; --green:#15924c; --amber:#b45309 }
-    .dark { --back:#000; --text:#ececf0; --soft:#8b8b94; --line:#1c1c20; --pick:#1d1d20; --bubble:#1d1d20; --blue:#6c9dff; --green:#4cd58a; --amber:#f5b041 }
+    :root { --back:#fff; --text:#26262a; --soft:#77777f; --line:#ececef; --pick:#f1f1f3; --bubble:#f1f1f3; --blue:#2563eb; --green:#15924c; --input:#4f46e5 }
+    .dark { --back:#000; --text:#ececf0; --soft:#8b8b94; --line:#1c1c20; --pick:#1d1d20; --bubble:#1d1d20; --blue:#6c9dff; --green:#4cd58a; --input:#95a2e3 }
     * { box-sizing:border-box } svg { display:block; vertical-align:middle; flex:none }
     body { margin:0; height:100vh; background:var(--back); color:var(--text); font:13px/1.5 system-ui, sans-serif }
     #root { display:flex; height:100% }
@@ -41,7 +41,7 @@ export function workspace(scheme: 'light' | 'dark') {
     nav a { display:flex; justify-content:space-between; gap:8px; height:37px; align-items:center; padding:0 10px; border-radius:7px; white-space:nowrap }
     nav a.on { background:var(--pick) } nav a small { font-size:11.5px; color:var(--soft) }
     nav a small[data-state=Done] { color:var(--green) } nav a small[data-state=Working] { color:var(--blue) }
-    nav a small[data-state=Waiting] { color:var(--amber) }
+    nav a small[data-state=Input] { color:var(--input) }
     nav h4 { margin:auto 10px 4px; font:12px system-ui; color:var(--soft) }
     article { flex:1; min-width:0; display:flex; flex-direction:column }
     article .bar { padding:0 20px; gap:9px; font-size:14px } article .bar b { color:var(--text); font-weight:550 }
@@ -92,7 +92,7 @@ export function workspace(scheme: 'light' | 'dark') {
       document.querySelector('#hero span').textContent = 'What should we build in ' + event.detail + '?'
       draw()
     })
-    addEventListener('ring', event => { chats.find(chat => chat.id === event.detail).state = 'Waiting'; draw() })
+    addEventListener('ring', event => { chats.find(chat => chat.id === event.detail).state = 'Input'; draw() })
     addEventListener('send', () => {
       current.messages.push(['you', at('text').textContent], ['tool', 'Updating the discount rules'])
       current.state = 'Working'

@@ -37,7 +37,7 @@ Unofficial. Not affiliated with or endorsed by T3 Tools, Inc.
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/klingel-dark.png">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/klingel-light.png">
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/klingel-dark.gif">
-  <img src="docs/images/klingel-light.gif" width="100%" alt="The Klingel sidebar inside a T3 Code window, with invented projects. 13 projects sit in four groups. Online shop needs an answer, so its name is red at the top. A click on it opens the Weekend discount chat. After the reply the name disappears and the list stays in place. The sidebar folds into a bell, and the bell shows that another project needs you. A click on the quiet project Packing list opens a new chat.">
+  <img src="docs/images/klingel-light.gif" width="100%" alt="The Klingel sidebar inside a T3 Code window, with invented projects. 13 projects sit in four groups. The groups are folded and show only projects with the state Input, Working or Done. Online shop shows Input. A click on it opens the Weekend discount chat. After the reply it shows Working, and every project stays in its place. The sidebar folds into a bell, and the bell shows that another project needs you. A click opens the group Travel, and a click on its quiet project Packing list opens a new chat.">
 </picture>
 
 The animation shows the optional [T3 Code sidebar](#t3-code-sidebar-experimental) for macOS in a drawn window with invented chats. Klingel also runs in any browser.
