@@ -19,11 +19,13 @@
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
-    background: #fff;
-    color: #333;
+    background: var(--panel-paper, #fff);
+    color: var(--panel-ink, #333);
+    border-right: 1px solid color-mix(in srgb, currentColor 11%, transparent);
     font: 13px/1.5 system-ui, sans-serif;
   }
-  html.dark #project-panel { background: #000; color: #ddd }
+  html.dark #project-panel { background: var(--panel-paper, #000); color: var(--panel-ink, #ddd) }
+  html[data-panel=closed] #project-panel { border: 0 }
   #project-panel > div {
     height: 52px;
     flex: none;
@@ -92,6 +94,8 @@
   <p role="status" hidden>{{product}} is unavailable.<br>Check the server and t3Frontend setting.<br><button type="button">Retry</button></p>
   <iframe id="project-list" title="{{product}}" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" hidden></iframe>
   <p role="status" hidden>Start a new chat from the project in T3 Code.</p>
+  <!-- T3 Code defines its sidebar colors for this attribute. -->
+  <span data-app-sidebar hidden></span>
 </aside>
 <script>
 (() => {
@@ -136,7 +140,58 @@
   }, true)
 
   const source = new URL('http://127.0.0.1:{{port}}/?t3')
-  let timer, notice
+  let timer, notice, painted
+
+  // Built-in, published and own themes all end up in these variables.
+  const probe = panel.querySelector('[data-app-sidebar]')
+  const roles = {
+    paper: '--sidebar', surface: '--popover', ink: '--contrast-sidebar-foreground', muted: '--contrast-sidebar-muted-foreground',
+    hover: '--contrast-sidebar-row-hover', selected: '--contrast-sidebar-row-selected',
+    control: '--sidebar-control-surface', ring: '--ring',
+  }
+  function send(data) {
+    if (!frame.hidden) frame.contentWindow.postMessage(data, source.origin)
+  }
+  function paint(force) {
+    const colors = {}
+    const style = getComputedStyle(probe)
+    for (const [role, variable] of Object.entries(roles)) {
+      if (!style.getPropertyValue(variable)) continue
+      probe.style.color = 'var(' + variable + ')'
+      colors[role] = style.color
+    }
+    const data = { type: 'theme', scheme: root.classList.contains('dark') ? 'dark' : 'light', colors }
+    const next = JSON.stringify(data)
+    if (!force && next === painted) return
+    painted = next
+    for (const role of ['paper', 'ink']) {
+      if (colors[role]) panel.style.setProperty('--panel-' + role, colors[role])
+      else panel.style.removeProperty('--panel-' + role)
+    }
+    send(data)
+  }
+  let queued = false
+  const watcher = new MutationObserver(() => {
+    if (queued) return
+    queued = true
+    requestAnimationFrame(() => { queued = false; paint() })
+  })
+  watcher.observe(root, { attributes: true, attributeFilter: ['class', 'style', 'data-theme-id'] })
+  watcher.observe(document.head, { childList: true })
+  // T3 Code adds its style sheet from a script. Capture also sees a loaded <link>.
+  addEventListener('load', () => paint(), true)
+  paint()
+
+  // Mark the project of the chat on screen.
+  function locate() {
+    const [, environment, id] = location.hash.split('/')
+    let chat = ''
+    try { if (environment && id) chat = decodeURIComponent(id.split('?')[0]) } catch {}
+    send({ type: 'here', id: chat })
+  }
+  if (window.navigation) navigation.addEventListener('currententrychange', locate)
+  else addEventListener('hashchange', locate)
+
   function load() {
     waiting = 0
     label()
@@ -154,6 +209,8 @@
       clearTimeout(timer)
       offline.hidden = true
       frame.hidden = false
+      paint(true)
+      locate()
       return
     }
     // The number also arrives while the sidebar is hidden.

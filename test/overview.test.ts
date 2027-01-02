@@ -4,7 +4,7 @@ import { draftLink, threadLink } from '../public/links.js'
 import { catalog } from '../src/config.ts'
 import { createOverview } from '../src/overview.ts'
 import { readJson } from '../src/run.ts'
-import { parseThreads, readThreads } from '../src/threads.ts'
+import { markDone, parseThreads, readThreads } from '../src/threads.ts'
 
 const row = {
   threadId: 'red', title: 'Pick a color', link: 'https://app.t3.codes/threads/sample/red',
@@ -21,8 +21,14 @@ test('Questions come before work, completion is not a read state, unknown stays 
   assert.equal(parseThreads([{ ...row, status: 'waiting' }]).state, 'working')
   assert.equal(parseThreads([{ ...row, status: 'something-new' }]).state, null)
   assert.equal(parseThreads([{ ...row, status: 'running' }, { ...row, waitingForInput: true }]).state, 'needs_input')
-  assert.equal(parseThreads([{ ...row, status: 'failed' }, { ...row, status: 'running' }]).state, 'needs_input')
+  assert.equal(parseThreads([{ ...row, status: 'failed' }, { ...row, status: 'running' }]).state, 'failed')
   assert.equal(parseThreads([{ ...row, status: 'failed', settled: true }]).state, 'quiet')
+  assert.equal(parseThreads([{ ...row, status: 'failed' }, { ...row, waitingForInput: true }]).state, 'needs_input')
+  const list = [{ ...row, status: 'running' }, { ...row, threadId: 'read' }, { ...row, threadId: 'news' }]
+  const done = markDone(parseThreads(list), new Set(['news', row.threadId]))
+  assert.deepEqual(done.threads.map(thread => thread.state).sort(), ['done', 'quiet', 'working'])
+  assert.equal(done.state, 'working')
+  assert.equal(markDone(parseThreads(list.slice(1)), new Set(['news'])).state, 'done')
   assert.equal(parseThreads([]).state, 'quiet')
   assert.throws(() => parseThreads([{ ...row, settled: 'false' }]))
   assert.throws(() => parseThreads({}))

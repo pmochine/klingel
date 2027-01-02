@@ -9,7 +9,7 @@ import { createRemotes, remoteWait } from './remotes.ts'
 import type { T3Session } from './t3.ts'
 import { shortPath } from './paths.ts'
 
-const words = { needs_input: 'needs you', working: 'working', quiet: 'quiet' }
+const words = { needs_input: 'needs you', failed: 'failed', working: 'working', done: 'done', quiet: 'quiet' }
 
 export interface Row extends ProjectView {
   group: string

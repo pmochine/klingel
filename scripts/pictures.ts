@@ -19,7 +19,7 @@ const ffmpeg = existsSync('/opt/homebrew/bin/ffmpeg') ? '/opt/homebrew/bin/ffmpe
 const now = Date.UTC(2026, 2, 15, 12)
 const answer = 'No, full price items only.'
 type Scheme = 'light' | 'dark'
-type State = 'needs_input' | 'working' | 'quiet'
+type State = 'needs_input' | 'working' | 'done' | 'quiet'
 interface Point { x: number, y: number }
 interface Shot { at: number, image: string }
 interface Move { from: number, to: number, target: Point, click: boolean }
@@ -55,15 +55,14 @@ async function film(page: Page, states: Map<string, State>): Promise<Film> {
     await page.frames().find(item => item.url().includes('?t3'))!
       .evaluate(() => { document.dispatchEvent(new Event('visibilitychange')) })
   }
-  const caller = (name: string) => list.locator('.caller', { hasText: name })
 
   await page.goto(parentOrigin + '/#/demo/Spring%20catalog-0')
-  await caller('Online shop').waitFor()
+  await row('Online shop').waitFor()
   say('All your projects. ', 'Always in place.')
   await take(20)
-  say('One needs you? ', 'Click its name.')
+  say('One needs you? ', 'Click it.')
   await take(8)
-  await click(caller('Online shop'))
+  await click(row('Online shop'))
   await page.getByText('Should the 20% discount').waitFor()
   await take(20)
   say('Answer, ', 'and carry on.')
@@ -76,7 +75,7 @@ async function film(page: Page, states: Map<string, State>): Promise<Film> {
   await page.evaluate(() => { dispatchEvent(new Event('send')) })
   await take(6)
   await change('Online shop', 'working')
-  await list.locator('#ringing').waitFor({ state: 'hidden' })
+  await list.locator('.row[data-state=needs_input]').waitFor({ state: 'detached' })
   say('Answered. ', 'The list stays calm.')
   await take(16)
   say('Need the room? ', 'Hide it.')
@@ -90,10 +89,13 @@ async function film(page: Page, states: Map<string, State>): Promise<Film> {
   say('The bell ', 'tells you who’s next.')
   await take(15)
   await click(toggle, 9)
-  await caller('Kitchen').waitFor()
+  await row('Kitchen').and(list.locator('[data-state=needs_input]')).waitFor()
   await take(12)
-  say('A quiet project? ', 'Start a new chat.')
+  say('A quiet project? ', 'Open its group.')
   await take(4)
+  await click(list.locator('.fold').filter({ hasText: 'Travel' }))
+  await row('Packing list').waitFor()
+  await take(8)
   await click(row('Packing list'))
   await page.getByText('What should we build in').waitFor()
   await take(30)
@@ -198,7 +200,7 @@ async function pictures(browser: Browser, origin: string, scheme: Scheme) {
       if (url.origin !== origin || request.method() !== 'GET') return route.abort()
       // The invented folders do not exist on this disk.
       if (url.pathname.startsWith('/api/connected/')) return route.fulfill({ json: { connected: true } })
-      if (!['/', '/app.js', '/api/projects'].includes(url.pathname)) return route.continue()
+      if (!['/', '/app.js', '/theme.js', '/api/projects'].includes(url.pathname)) return route.continue()
       const response = await route.fetch()
       if (url.pathname === '/api/projects') {
         const data = await response.json()

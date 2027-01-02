@@ -6,6 +6,7 @@ import type { Live } from '../src/live.ts'
 import { createOverview } from '../src/overview.ts'
 import { createRemotes } from '../src/remotes.ts'
 import { parseThreads } from '../src/threads.ts'
+import { unfold } from './unfold.ts'
 
 export async function machineExample() {
   const settings: Settings = {
@@ -56,7 +57,7 @@ export async function checkMachines(page: Page, origin: string, mobile: boolean,
   await page.goto(origin)
   const rows = page.locator('.row')
   const shop = rows.filter({ hasText: 'Catalog' })
-  await shop.first().waitFor()
+  await unfold(page)
   assert.equal(await shop.count(), 3)
   assert.deepEqual(await shop.locator('.machine bdi').allTextContents(), ['Local', 'North', 'South'])
   assert.deepEqual(await shop.evaluateAll(rows => rows.map(row => row.getAttribute('href'))), [
@@ -79,13 +80,6 @@ export async function checkMachines(page: Page, origin: string, mobile: boolean,
   const search = page.locator('#search')
   await search.fill('NORTH')
   assert.equal(await rows.count(), 3)
-  // The count in the header covers every machine. Its filter leaves the search.
-  await page.locator('.more').click()
-  assert.equal(await search.inputValue(), '')
-  const all = Number((await page.locator('.more').innerText()).slice(1)) + 1
-  assert.equal(await rows.count(), all)
-  await page.locator('.more').click()
-  await search.fill('NORTH')
   await rows.filter({ hasText: 'Gifts' }).click()
   assert.equal(await chooser.locator('a.chat').count(), 2)
   assert.equal(await chooser.locator('.choice').getAttribute('href'), 't3code://new/draft?environmentId=white&projectId=project')

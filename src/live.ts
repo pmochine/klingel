@@ -1,12 +1,13 @@
 import { readFile, stat } from 'node:fs/promises'
 import { catalog, parseSettings, readSettings, type Settings } from './config.ts'
-import { followed, listProjects } from './follow.ts'
+import { folderAvailable } from './disk.ts'
+import { followed, listProjects, unseenChats } from './follow.ts'
 import { saveSettings } from './init.ts'
 import type { Log } from './log.ts'
 import { createOverview, type Overview, type Sample } from './overview.ts'
 import { createRemotes } from './remotes.ts'
 import type { T3Session } from './t3.ts'
-import type { ThreadList } from './threads.ts'
+import { markDone, readThreads, type ThreadList } from './threads.ts'
 
 export interface Live {
   settings: Settings
@@ -32,13 +33,20 @@ export function fixed(settings: Settings, overview = createOverview(catalog(sett
 }
 
 /** Reloads the configuration when the file changes, so `init` needs no restart. */
-export function watched(file: string, log: Log, session?: T3Session, list = listProjects, now = Date.now) {
+export function watched(file: string, log: Log, session?: T3Session, list = listProjects, now = Date.now, unseen = unseenChats) {
   const remotes = createRemotes(undefined, Date.now, session)
   const history = new Map<string, Sample<ThreadList>>()
+  const sources = {
+    available: folderAvailable,
+    async readThreads(path: string) {
+      const result = await readThreads(path)
+      return result.threads.length ? markDone(result, await unseen().catch(() => new Set<string>())) : result
+    },
+  }
   function load({ settings, raw }: ReturnType<typeof readSettings>): Live {
     return {
       settings, configError: false,
-      overview: createOverview(catalog(settings), undefined, Date.now, remotes, history),
+      overview: createOverview(catalog(settings), settings.t3Projects ? sources : undefined, Date.now, remotes, history),
       editor: { memory: false, save: draft => saveSettings(file, raw, draft) },
     }
   }

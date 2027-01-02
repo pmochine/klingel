@@ -14,6 +14,7 @@ import { editByKeyboard, editByTouch } from './editing.ts'
 import { example } from './example.ts'
 import { checkDialogs, checkNavigation, checkSlowOpen } from './interactions.ts'
 import { checkLanguages, checkThemes } from './preferences.ts'
+import { unfold } from './unfold.ts'
 
 // Chromium and WebKit, phone and desktop, light and dark. Invented data only.
 const useWebKit = process.argv.includes('--webkit')
@@ -55,7 +56,7 @@ async function checkFocus(page: Page, selector: string) {
 async function checkLayout(page: Page, touch: number) {
   const result = await page.evaluate(touch => ({
     overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    small: Array.from(document.querySelectorAll('summary, button, a, input')).filter(node => {
+    small: Array.from(document.querySelectorAll('button, a, input')).filter(node => {
       const rect = node.getBoundingClientRect()
       return rect.width && (rect.height < touch || rect.width < touch)
     }).map(node => node.outerHTML.slice(0, 100)),
@@ -101,24 +102,32 @@ async function inspect(browser: Browser, width: number, colorScheme: 'dark' | 'l
   const multiple = page.locator('.row').filter({ hasText: 'type-case' })
 
   await page.goto(origin)
-  // Every project in its group, in the configured order. A question never moves a row.
-  await page.locator('.caller').waitFor()
+  // Folded groups show only projects with news. A question never moves a row.
+  await page.locator('.fold').first().waitFor()
+  assert.deepEqual(await page.locator('.row').evaluateAll(rows => rows.map(row => row instanceof HTMLElement && row.dataset.state)
+    .filter(state => !['needs_input', 'failed', 'working', 'done'].includes(String(state)))), [])
+  assert.ok(await page.locator('.row').count() < 45)
+  await screenshot(page, 'folded')
+  await unfold(page)
+  await page.reload()
+  await page.locator('.row').nth(44).waitFor()
   assert.match(await page.locator('footer').innerText(), /Not affiliated with or endorsed by T3 Tools/)
   await page.keyboard.press('/')
   await page.keyboard.type('unusually')
   assert.equal(await page.locator('.row:visible').count(), 1)
   await page.locator('#search').fill('')
   await page.locator('#search').blur()
-  assert.equal(await page.locator('details').count(), 6)
+  assert.equal(await page.locator('section').count(), 6)
   assert.equal(await page.locator('.row').count(), 45)
   assert.equal(await page.locator('.vacant').count(), 1)
   assert.equal(await page.locator('.warning').count(), 1)
   assert.match(await page.locator('#notice').innerText(), /T3 is not current.*ago/)
-  assert.equal(await page.locator('.caller .name').textContent(), 'folding-plan')
-  assert.equal(await page.locator('.caller').getAttribute('href'), 't3code://threads/sample/sample-0-0')
-  assert.equal(await page.locator('.more').textContent(), '+4')
-  assert.equal(await page.locator('.ring:visible').count(), 5)
-  assert.equal(await page.locator('.row[data-state=working] .state').first().evaluate(node => node.clientWidth), 1)
+  assert.equal(await page.locator('.row[data-state=needs_input]').count(), 5)
+  // State is never color alone: a mark and a word for news, a time for quiet projects.
+  assert.equal(await page.locator('.row[data-state=working] .state').first().innerText(), 'Working')
+  assert.ok(await page.locator('.row[data-state=working] .state svg').first().isVisible())
+  assert.equal(await page.locator('.row[data-state=working] time').first().isVisible(), false)
+  assert.equal(await page.locator('.row[data-state=quiet] .state').first().evaluate(node => node.clientWidth), 1)
   await checkLayout(page, touch)
   await screenshot(page, 'all')
   assert.equal(await page.locator('.row').first().getAttribute('href'), 't3code://threads/sample/sample-0-0')
@@ -127,21 +136,19 @@ async function inspect(browser: Browser, width: number, colorScheme: 'dark' | 'l
   await page.keyboard.press('/')
   await checkFocus(page, '#search')
   await page.locator('#search').press('Tab')
-  await checkFocus(page, 'summary')
+  await checkFocus(page, '.fold')
   await page.keyboard.press('Tab')
   await checkFocus(page, 'a.row')
   await page.keyboard.press('Shift+Tab')
-  await checkFocus(page, 'summary')
+  await checkFocus(page, '.fold')
   await page.keyboard.press('Enter')
-  await page.waitForFunction(() => localStorage.getItem('folded')?.includes('Workshop'))
+  await page.waitForFunction(() => !localStorage.getItem('unfolded')?.includes('Workshop'))
   await page.reload()
-  const first = page.locator('summary').first()
+  const first = page.locator('.fold').first()
   await first.waitFor()
-  assert.equal(await page.locator('details').first().getAttribute('open'), null)
-  await page.locator('.more').click()
-  assert.equal(await page.locator('.row:visible').count(), 5)
-  await page.locator('.more').click()
-  assert.equal(await page.locator('.row:visible').count(), 36)
+  assert.equal(await first.getAttribute('aria-expanded'), 'false')
+  const left = await page.locator('section').first().locator('.row').evaluateAll(rows => rows.map(row => row instanceof HTMLElement && row.dataset.state))
+  assert.ok(left.length && !left.includes('quiet'), left.join())
   await page.locator('#search').fill('nowhere')
   await page.locator('#reset').click()
   await first.click()
@@ -216,12 +223,12 @@ async function inspect(browser: Browser, width: number, colorScheme: 'dark' | 'l
   const demoOrigin = addressOf(demoServer)
   const shown = await context(browser, demoOrigin, options, errors)
   await shown.page.goto(demoOrigin)
-  await shown.page.locator('.caller').waitFor()
+  await unfold(shown.page)
   assert.equal(await shown.page.locator('#badge').isVisible(), true)
   assert.equal(await shown.page.locator('a[href]').count(), 0)
   await checkLayout(shown.page, touch)
   await screenshot(shown.page, 'demo')
-  await shown.page.locator('.caller').click()
+  await shown.page.locator('.row').first().click()
   const chat = shown.page.locator('#demo-chat')
   await chat.waitFor()
   assert.match(await chat.innerText(), /Online shop · Weekend discount[\s\S]*opens in T3 Code[\s\S]*items already on sale/)
@@ -240,7 +247,7 @@ async function inspect(browser: Browser, width: number, colorScheme: 'dark' | 'l
   await screenshot(blank.page, 'empty')
   await blank.created.close()
   assert.deepEqual(errors, [])
-  console.log(label + ': list, questions, search, keyboard, focus, links, unplug and reconnect, touch targets, no overflow, demo, empty, no console errors')
+  console.log(label + ': folded groups, list, search, keyboard, focus, links, unplug and reconnect, touch targets, no overflow, demo, empty, no console errors')
 }
 
 async function checkUpdates(browser: Browser) {
@@ -254,7 +261,7 @@ async function checkUpdates(browser: Browser) {
   await page.clock.install()
   await page.clock.pauseAt(new Date(Date.now() + 1_000))
   await page.goto(origin)
-  await page.locator('.row').first().waitFor()
+  await unfold(page)
   await page.locator('.row').filter({ hasText: 'type-case' }).click()
   await page.keyboard.press('Tab')
   await checkFocus(page, '#chooser a')
@@ -298,7 +305,7 @@ async function checkOpeningAndSetup(browser: Browser) {
     await desktop.page.addInitScript(() => Object.defineProperty(navigator, 'platform', { value: 'Linux x86_64' }))
   }
   await desktop.page.goto(origin)
-  await desktop.page.locator('.row').first().waitFor()
+  await unfold(desktop.page)
   assert.equal(await desktop.page.locator('.row').first().getAttribute('href'), 'https://app.t3.codes/threads/sample/sample-0-0')
   const empty = desktop.page.locator('.row').filter({ hasText: 'stencil' })
   assert.equal(await empty.getAttribute('href'), null)
@@ -321,6 +328,7 @@ async function checkOpeningAndSetup(browser: Browser) {
     await route.fulfill({ response, json: data })
   })
   await page.goto(origin)
+  await unfold(page)
   const rows = page.locator('.row')
   assert.equal(await rows.first().getAttribute('href'), 't3code://new')
   assert.doesNotMatch(await rows.nth(3).innerText(), /offline|not connected/i)

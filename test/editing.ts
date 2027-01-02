@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import type { Page } from 'playwright'
+import { unfold } from './unfold.ts'
 
 async function focus(page: Page, selector: string) {
   await page.waitForFunction(selector => document.activeElement?.matches(selector), selector)
@@ -40,7 +41,7 @@ export async function editByTouch(page: Page, origin: string) {
     await list.waitFor()
   }
   await page.goto(origin)
-  await page.locator('summary').first().waitFor()
+  await unfold(page)
   await page.locator('#settings-button').tap()
   await manage.tap()
   await group('Business').waitFor()
@@ -80,7 +81,8 @@ export async function editByTouch(page: Page, origin: string) {
     return rect.top >= list.top - 1 && rect.bottom <= list.bottom + 1
   }))
   await page.reload()
-  await page.locator('summary').filter({ hasText: '工房' }).waitFor()
+  await page.locator('.fold').filter({ hasText: '工房' }).waitFor()
+  await unfold(page)
   assert.equal(await page.locator('.row').count(), 12)
   assert.equal(await page.locator('.row').filter({ hasText: long }).count(), 0)
   await page.locator('#settings-button').tap()
@@ -106,7 +108,7 @@ export async function editByTouch(page: Page, origin: string) {
   await save()
   await page.locator('#names .close').tap()
   await page.locator('#settings .close').tap()
-  const moved = page.locator('details').filter({ hasText: 'Travel' }).locator('.row').filter({ hasText: 'Spring catalog' })
+  const moved = page.locator('section').filter({ hasText: 'Travel' }).locator('.row').filter({ hasText: 'Spring catalog' })
   await moved.tap()
   await page.locator('#chooser').waitFor()
   assert.equal(await page.locator('#chats .title').first().textContent(), 'Choose cover photos')
@@ -130,8 +132,8 @@ export async function editByTouch(page: Page, origin: string) {
   await page.locator('#visibility').tap()
   await save()
   await page.locator('#names .close').tap()
-  await page.locator('summary').waitFor()
-  assert.equal(await page.locator('summary h2').textContent(), 'Business')
+  await page.locator('.fold').waitFor()
+  assert.equal(await page.locator('.fold .title').textContent(), 'Business')
   assert.equal(await page.locator('#manage-empty').isVisible(), false)
 }
 
@@ -142,7 +144,9 @@ export async function editByKeyboard(page: Page, origin: string) {
   let writes = 0
   page.on('request', request => { if (request.method() === 'POST') writes++ })
   await page.goto(origin)
-  await page.locator('summary').first().waitFor()
+  await unfold(page)
+  await page.reload()
+  await page.locator('.fold').first().waitFor()
   await key('Tab')
   await key('Enter')
   for (const id of ['language', 'mode', 'palette', 'manage']) {
@@ -175,14 +179,14 @@ export async function editByKeyboard(page: Page, origin: string) {
   await key('/')
   await page.keyboard.type('Ink')
   await key('Tab')
-  await focus(page, 'summary')
+  await focus(page, '.fold')
   await key('F2')
   await focus(page, '#edit-name')
   assert.equal(await field.inputValue(), 'Community')
   await page.keyboard.type('Library')
   await key('Enter')
-  await page.locator('summary').filter({ hasText: 'Library' }).waitFor()
-  await focus(page, 'summary')
+  await page.locator('.fold').filter({ hasText: 'Library' }).waitFor()
+  await focus(page, '.fold')
   await key('Tab')
   await focus(page, '.row')
   await key('F2')

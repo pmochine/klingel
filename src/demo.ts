@@ -2,12 +2,12 @@ import { basename } from 'node:path'
 import { catalog, type Settings } from './config.ts'
 import type { Live } from './live.ts'
 import { createOverview } from './overview.ts'
-import { parseThreads } from './threads.ts'
+import { markDone, parseThreads } from './threads.ts'
 
 // Invented projects only. The demo runs no command and reads no file of the user.
 interface Chat {
   title: string
-  state: 'needs_input' | 'working' | 'quiet'
+  state: 'needs_input' | 'working' | 'done' | 'quiet'
   minutes: number
 }
 
@@ -17,7 +17,7 @@ const sample: Record<string, Record<string, Chat[]>> = {
   Business: {
     'Online shop': [chat('Weekend discount', 'needs_input', 3)],
     'Spring catalog': [chat('Choose cover photos', 'working', 1), chat('Update prices', 'quiet', 190)],
-    Newsletter: [chat('April offers', 'quiet', 26)],
+    Newsletter: [chat('April offers', 'done', 26)],
     'Gift cards': [chat('Birthday designs', 'quiet', 4_300)],
   },
   Community: {
@@ -27,7 +27,7 @@ const sample: Record<string, Record<string, Chat[]>> = {
     'Local map': [],
   },
   Home: {
-    Kitchen: [chat('Compare paint colors', 'quiet', 130)],
+    Kitchen: [chat('Compare paint colors', 'done', 130)],
     Garden: [chat('Plan the flower beds', 'quiet', 9_000)],
     'Family album': [],
   },
@@ -49,7 +49,8 @@ export function demo(now = Date.now): Live {
   const sources = {
     async readThreads(path: string) {
       const project = basename(path)
-      return parseThreads((chats.get(project) ?? []).map((item, index) => ({
+      const list = chats.get(project) ?? []
+      return markDone(parseThreads(list.map((item, index) => ({
         threadId: `${project}-${index}`,
         title: item.title,
         link: `https://app.t3.codes/threads/demo/${encodeURIComponent(project)}-${index}`,
@@ -58,7 +59,7 @@ export function demo(now = Date.now): Live {
         settled: false,
         snoozed: false,
         updatedAt: new Date(start - item.minutes * 60_000).toISOString(),
-      })))
+      }))), new Set(list.flatMap((item, index) => item.state === 'done' ? [`${project}-${index}`] : [])))
     },
   }
   const state: Live = {

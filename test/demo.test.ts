@@ -22,7 +22,7 @@ test('The demo shows invented projects and touches neither T3 nor the configurat
   assert.equal(projects[0].name, 'Online shop')
   assert.equal(projects[0].threads.length, 1)
   assert.equal(projects[0].threads[0].title, 'Weekend discount')
-  for (const state of ['needs_input', 'working', 'quiet']) {
+  for (const state of ['needs_input', 'working', 'done', 'quiet']) {
     assert.ok(projects.some((project: { state: string }) => project.state === state), state)
   }
   const response = await fetch(origin + '/api/open', {

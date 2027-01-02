@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import type { Page } from 'playwright'
 import type { Snapshot } from '../src/live.ts'
+import { unfold } from './unfold.ts'
 
 export async function checkNavigation(page: Page, origin: string) {
   const long = 'ورق ' + 'Folded paper '.repeat(8)
@@ -9,33 +10,29 @@ export async function checkNavigation(page: Page, origin: string) {
     const data: Snapshot = await response.json()
     const first = data.groups[0]!
     first.name = 'Paper '.repeat(18).trim()
-    // A working project comes first. Two projects are waiting.
+    // A working project comes first, then a question in a project with a long name.
     first.projects.unshift(first.projects.splice(1, 1)[0]!)
     first.projects[1]!.name = long
-    if (!answered) first.projects[2]!.state = 'needs_input'
-    if (silent) first.projects[1]!.state = 'working'
+    if (silent) first.projects[1]!.state = 'quiet'
     for (let i = 5; i <= 9; i++) data.groups.push({ name: 'Shelf ' + i, projects: [] })
     await route.fulfill({ response, json: data })
   })
-  let answered = false
   let silent = false
   const press = (key: string) => page.keyboard.press(key)
   const active = () => page.locator(':focus').getAttribute('data-key')
-  const first = page.locator('summary').first()
-  const caller = page.locator('.caller')
+  const focused = () => page.locator('.row:focus .name').textContent()
+  const first = page.locator('.fold').first()
+  const question = page.locator('.row[data-state=needs_input]')
   await page.goto(origin)
-  await caller.waitFor()
-  assert.equal(await caller.locator('.name').getAttribute('title'), long)
-  assert.equal(await page.locator('.more').textContent(), '+1')
-  assert.ok(await caller.evaluate(node => {
+  await question.waitFor()
+  assert.equal(await question.locator('.name').getAttribute('title'), long)
+  assert.ok(await question.evaluate(node => {
     const name = node.querySelector('bdi')!
     return name.scrollWidth > name.clientWidth && getComputedStyle(name).textOverflow === 'ellipsis'
       && document.documentElement.scrollWidth <= 320
   }))
-  // The red number stays visible while the group is open.
   assert.equal(await first.locator('.amount').innerText(), '4')
-  assert.equal(await first.locator('.ring').innerText(), '2')
-  assert.match(await first.ariaSnapshot(), /4 projects.*2 need you/s)
+  assert.match(await first.ariaSnapshot(), /4 projects/)
   assert.ok(await first.evaluate(node => node.scrollWidth <= node.clientWidth))
   await press('ArrowDown')
   assert.equal(await active(), await first.getAttribute('data-key'))
@@ -43,12 +40,19 @@ export async function checkNavigation(page: Page, origin: string) {
   assert.equal(await active(), 'group-Shelf 9')
   await press('ArrowUp')
   assert.equal(await active(), 'group-Shelf 8')
+  // A folded group shows the working project and hides the quiet ones.
   await press('2')
   assert.equal(await active(), 'group-Community')
   await press('ArrowDown')
-  assert.equal(await page.locator('.row:focus .name').textContent(), 'Summer fair')
+  assert.equal(await focused(), 'Summer fair')
   await press('ArrowDown')
-  assert.equal(await page.locator('.row:focus .name').textContent(), 'Food drive')
+  assert.equal(await active(), 'group-Home')
+  await press('2')
+  await press('Enter')
+  assert.equal(await active(), 'group-Community')
+  await press('ArrowDown')
+  await press('ArrowDown')
+  assert.equal(await focused(), 'Food drive')
   await press('Enter')
   await page.locator('#demo-chat').waitFor()
   await press('1')
@@ -57,12 +61,12 @@ export async function checkNavigation(page: Page, origin: string) {
   await press('Escape')
   await page.locator('#demo-chat').waitFor({ state: 'hidden' })
   await press('ArrowUp')
-  assert.equal(await page.locator('.row:focus .name').textContent(), 'Summer fair')
+  assert.equal(await focused(), 'Summer fair')
   await press('ArrowUp')
   await press('Enter')
   await press('ArrowDown')
+  await press('ArrowDown')
   assert.equal(await active(), 'group-Home')
-  assert.ok(await first.locator('.ring').isVisible())
   for (const modifier of ['altKey', 'metaKey', 'ctrlKey']) {
     for (const key of ['1', 'ArrowDown']) {
       await page.locator(':focus').dispatchEvent('keydown', { key, [modifier]: true })
@@ -74,34 +78,32 @@ export async function checkNavigation(page: Page, origin: string) {
   await press('ArrowDown')
   await press('Enter')
   assert.equal(await page.locator('#search:focus').inputValue(), '1')
-  await page.locator('#search').fill('Summer fair')
+  // A search opens every group with a match. Folding one then is not saved.
+  await page.locator('#search').fill('Food drive')
   await press('Tab')
   await press('1')
   assert.equal(await active(), 'group-Community')
   await press('ArrowDown')
-  assert.equal(await page.locator('.row:focus .name').textContent(), 'Summer fair')
-
-  // Only the two callers, then every project again once one of them has its answer.
-  await page.locator('.more').click()
-  assert.equal(await page.locator('#search').inputValue(), '')
-  assert.equal(await page.locator('.row:visible').count(), 2)
-  answered = true
-  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
-  await page.locator('.more').waitFor({ state: 'detached' })
-  assert.equal(await page.locator('details').count(), 9)
-  await page.locator('#settings-button').hover()
-  await page.mouse.wheel(0, 400)
-  await page.waitForFunction(() => scrollY > 50)
-  await caller.click()
+  assert.equal(await focused(), 'Food drive')
+  await press('ArrowUp')
+  await press('Enter')
+  assert.equal(await page.locator('.row').count(), 0)
+  await press('Enter')
+  assert.equal(await page.locator('.row').count(), 1)
+  assert.equal(await page.evaluate(() => localStorage.getItem('unfolded')), '[]')
+  await page.locator('#search').fill('')
+  assert.equal(await page.locator('section').count(), 9)
+  await question.click()
   await page.locator('#demo-chat').waitFor()
   await press('Escape')
   await page.locator('#demo-chat').waitFor({ state: 'hidden' })
-  assert.ok(await caller.evaluate(node => node === document.activeElement))
+  assert.ok(await question.evaluate(node => node === document.activeElement))
+  // The answered project leaves the folded group, and the group takes the focus.
   silent = true
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
-  await caller.waitFor({ state: 'detached' })
-  assert.equal(await page.locator('.row:focus .name').textContent(), long)
-  console.log('Group counts, long names at 320 px, arrow keys, group shortcuts and native Enter checked')
+  await question.waitFor({ state: 'detached' })
+  assert.equal(await active(), await first.getAttribute('data-key'))
+  console.log('Folded groups, long names at 320 px, arrow keys, group shortcuts and native Enter checked')
 }
 
 /** Change only the invented response. The demo server cannot open anything. */
@@ -134,7 +136,7 @@ export async function checkDialogs(page: Page, origin: string, mobile: boolean) 
   const untitled = mobile ? 'بلا عنوان' : '無題'
   const fits = async () => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0)
   await page.goto(origin)
-  await row.waitFor()
+  await unfold(page)
   await fits()
   assert.equal(await row.locator('.name bdi').textContent(), name)
   assert.equal(await row.locator('.name bdi').evaluate(node => getComputedStyle(node).direction), 'rtl')
@@ -182,7 +184,6 @@ export async function checkDialogs(page: Page, origin: string, mobile: boolean) 
   await page.locator('.warning').first().waitFor()
   await fits()
   assert.match(await page.locator('#notice').textContent() ?? '', /t3.*PATH/)
-  assert.equal(await page.locator('#ringing').isVisible(), false)
   assert.equal(await page.locator('dialog[open]').count(), 0)
   await page.locator('#settings-button').dblclick()
   await page.locator('#settings').waitFor()

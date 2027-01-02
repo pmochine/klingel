@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { parseSettings, type Settings } from '../src/config.ts'
-import { followed, listProjects } from '../src/follow.ts'
+import { followed, listProjects, unseenChats } from '../src/follow.ts'
 import { watched } from '../src/live.ts'
 import { home } from './helpers.ts'
 
@@ -51,6 +51,32 @@ test('Read only live projects with valid fields and fail on an unknown format', 
   database.close()
   await assert.rejects(listProjects(file))
   await assert.rejects(listProjects(join(folder, 'missing')))
+})
+
+test('A chat is unseen only when its last run completed after the last visit', async t => {
+  const { folder } = home(t)
+  const file = join(folder, 'state.sqlite')
+  const { DatabaseSync } = await import('node:sqlite')
+  const database = new DatabaseSync(file)
+  database.exec(`CREATE TABLE orchestration_v2_projection_threads (thread_id, payload_json, deleted_at, archived_at);
+    CREATE TABLE orchestration_v2_projection_runs (thread_id, ordinal, status, payload_json)`)
+  const chat = (id: string, visit: string | null, runs: [status: string, end: string | null][], gone: string | null = null) => {
+    database.prepare('INSERT INTO orchestration_v2_projection_threads VALUES (?, ?, ?, NULL)')
+      .run(id, JSON.stringify({ lastVisitedAt: visit && `2026-03-03T${visit}:00.000Z` }), gone)
+    runs.forEach(([status, end], index) => database.prepare('INSERT INTO orchestration_v2_projection_runs VALUES (?, ?, ?, ?)')
+      .run(id, index, status, JSON.stringify({ completedAt: end && `2026-03-03T${end}:00.000Z` })))
+  }
+  chat('news', '10:00', [['completed', '09:00'], ['completed', '11:00']])
+  chat('read', '12:00', [['completed', '11:00']])
+  chat('never visited', null, [['completed', '11:00']])
+  chat('stopped', '10:00', [['completed', '11:00'], ['interrupted', '11:30']])
+  chat('busy', '10:00', [['completed', '11:00'], ['running', null]])
+  chat('empty', '10:00', [])
+  chat('deleted', '10:00', [['completed', '11:00']], 'yes')
+  assert.deepEqual([...await unseenChats(file)], ['news'])
+  database.exec('DROP TABLE orchestration_v2_projection_runs')
+  database.close()
+  await assert.rejects(unseenChats(file))
 })
 
 test('The page adds a new project once, keeps the rest and logs a failure once', async t => {

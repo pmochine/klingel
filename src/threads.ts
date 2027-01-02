@@ -21,8 +21,8 @@ export interface ThreadList {
 }
 
 function threadState(status: string, waiting: unknown): State {
-  // A failed chat stopped before its work was done, so it needs a look too.
-  if (waiting === true || status === 'failed') return 'needs_input'
+  if (waiting === true) return 'needs_input'
+  if (status === 'failed') return 'failed'
   if (['preparing', 'queued', 'starting', 'running', 'waiting'].includes(status)) return 'working'
   if (['idle', 'completed', 'cancelled', 'interrupted', 'rolled_back'].includes(status)) return 'quiet'
   return null
@@ -61,6 +61,13 @@ export function parseThreads(value: unknown): ThreadList {
     })
   }
   return { threads, updatedAt: latest, state: priority(threads.map(thread => thread.state)), environment, project }
+}
+
+/** A finished chat that nobody looked at since. T3 Code calls it Done. */
+export function markDone(list: ThreadList, unseen: ReadonlySet<string>) {
+  for (const thread of list.threads) if (thread.state === 'quiet' && unseen.has(thread.id)) thread.state = 'done'
+  list.state = priority(list.threads.map(thread => thread.state))
+  return list
 }
 
 const helperLimit = 4

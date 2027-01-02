@@ -25,9 +25,9 @@
 
 ---
 
-All your T3 Code projects in groups, next to your chats. Click one to open its chat. A quiet project stays in its place, so you find it again after weeks. Click it to start a new chat.
+All your T3 Code projects in groups, next to your chats. A folded group shows only the projects where something happens. Open it to find the quiet ones in their usual place, even after weeks.
 
-If a chat has a question, its project turns red and its name appears at the top. Klingel brings projects from one computer or many to a single list.
+Each project shows its state with the words of T3 Code: **Input**, **Working**, **Done** or **Failed**. Inside T3 Code, the sidebar also takes the colors of your theme. Klingel brings projects from one computer or many to a single list.
 
 Keep everything on one always-on computer and run Klingel on your laptop. Use a linked T3 environment or SSH. Tailscale is optional and only used for the phone setup below.
 
@@ -67,11 +67,11 @@ Both commands preview the names, ask before saving and print the address to open
 
 For projects on this computer, run `npx klingel init --start`. Open `http://127.0.0.1:43110`. Next time, run `npx klingel`. To get the shorter command, install with `npm install -g klingel`.
 
-Try `npx klingel --demo` for an invented example. Click the red **Online shop** at the top to see its question. The demo reads no configuration, runs no T3 commands and forgets edits when it stops.
+Try `npx klingel --demo` for an invented example. Click **Online shop** to see its question. The demo reads no configuration, runs no T3 commands and forgets edits when it stops.
 
-Groups and projects keep the order from your configuration. Activity never moves them. Groups start open and your browser remembers the ones you fold.
+Groups and projects keep the order from your configuration. Activity never moves them. Groups start folded and your browser remembers the ones you open. The number shows how many projects a group has.
 
-A red dot marks a project that needs you, a blue dot marks one that works. The red number next to a group counts the projects that need you. The name at the top opens the chat with the question. **+2** means that two more projects need you. Click it to see only those.
+**Input** means that a chat waits for your answer. **Failed** means that a chat stopped with an error. **Done** means that a chat finished and you have not looked at it yet. This state needs the [`t3Projects`](#new-t3-code-projects) option. A quiet project shows the time of its last activity instead.
 
 Use **↑** and **↓** to move through visible rows. Press **Enter** to open a project or chat, or to expand a group. Press **1** to **9** to jump to a group in display order. Press **/** to search.
 
@@ -156,7 +156,7 @@ Quote names with spaces, as in `klingel rename shop "Online shop"`. If several n
 
 ## Languages and themes
 
-The page follows your browser language and system theme. Open **Settings** beside the name to choose a language, a mode (System, Light or Dark) and colors (Original, Berlin door, Plum, Sand or Forest). Each browser remembers its choices.
+The page follows your browser language and system theme. Open **Settings** beside the name to choose a language, a mode (System, Light or Dark) and colors (Original, Berlin door, Plum, Sand or Forest). Each browser remembers its choices. The sidebar inside T3 Code follows the T3 Code theme instead, including your own themes.
 
 The page supports English, German, Spanish, French, Italian, Brazilian Portuguese, Dutch, Polish, Turkish, Ukrainian, Arabic (right to left), Japanese, Korean and Simplified Chinese. Other languages fall back to English. The command line stays in English.
 
@@ -164,7 +164,9 @@ The page supports English, German, Spanish, French, Italian, Brazilian Portugues
 
 Set `"t3Projects": true` in `config.json` to add new local T3 Code projects while the page is in use. Klingel looks every 30 seconds. A title such as **Shop · Website** goes into your **Shop** group. Other projects join the group for their parent folder. To keep a project off the page, hide it. If you delete its entry, it comes back.
 
-This option reads the project table in T3 Code’s local database, without writing to it. The format is private, so a T3 Code update can break it. Your existing list then stays as it is. It needs Node.js 22.13 or later.
+The option also turns on **Done** for chats on this computer. Klingel compares the end of the last run with your last visit to the chat.
+
+This option reads T3 Code’s local database, without writing to it. The format is private, so a T3 Code update can break it. Your existing list then stays as it is, and finished chats count as quiet. It needs Node.js 22.13 or later.
 
 ## T3 Code sidebar (experimental)
 
@@ -172,7 +174,7 @@ On macOS, `klingel t3-frontend [folder]` copies the built frontend from T3 Code 
 
 1. Set `"t3Frontend": true` in `config.json` and run Klingel on its configured port. Only `t3code://app` can embed the local sidebar. Embedding is off by default.
 2. Run `klingel t3-frontend`. Save unsent work. In T3 Code choose **View → Use Custom Frontend…**, paste the printed path and choose **Trust and Use**.
-3. Click a chat to open it. The top button or **⌥⌘K** hides the sidebar completely. The bell beside the window controls brings it back. Its red number counts the projects that need you. Click a project without chats to open it in T3 Code. For projects on other computers, start new chats in T3 Code.
+3. Click a chat to open it. The top button or **⌥⌘K** hides the sidebar completely. The bell beside the window controls brings it back. Its red number counts the projects with **Input** or **Failed**. The project of the open chat is highlighted. Click a project without chats to open it in T3 Code. For projects on other computers, start new chats in T3 Code.
 
 After a T3 Code update or port change, repeat the command. It replaces the entire marked folder. To switch back, choose **View → Restore Bundled Frontend** and remove the setting.
 
@@ -223,15 +225,15 @@ Klingel reloads `~/.config/klingel/config.json` when you edit it. Restart after 
 
 - No telemetry. The page loads everything locally. Only the computers you select receive SSH requests. Linked reads go through your local T3 server.
 - Chat titles are read from T3 Code, held in memory and shown to you. No chat content is stored or logged. The log holds fixed messages only.
-- Your browser remembers folded group names, language, mode and colors.
+- Your browser remembers the names of open groups, language, mode and colors.
 - The server checks `Host` and `Origin` and sends a strict content security policy. It limits command time and output. Only SSH uses a shell on the other computer.
 - Anyone who can run programs on your computer can read and edit the list. It is meant for a single-user machine.
 
 ## Limits
 
-- A chat that failed counts as "Needs you" until you continue or settle it.
-- T3 Code does not report whether you have seen a finished chat. Finished chats count as quiet.
-- If a local subagent has a question, its main chat turns red after about 30 seconds. Klingel checks up to four subagents per project. If a check fails or there are more, the state is unknown. Subagents on SSH and linked computers, and subagents of subagents, still look like running work.
+- A failed chat keeps its state until you continue or settle it.
+- Without `t3Projects`, and for projects on other computers, finished chats count as quiet.
+- If a local subagent has a question, its main chat shows **Input** after about 30 seconds. Klingel checks up to four subagents per project. If a check fails or there are more, the state is unknown. Subagents on SSH and linked computers, and subagents of subagents, still look like running work.
 - A question at the end of a normal message is not a request in T3 Code, so Klingel cannot see it.
 - Folder scans find Git repositories. They skip linked worktrees, submodules, hidden folders, system folders and backups. You can import projects outside Git from T3 Code.
 - If a folder check times out during `init`, Klingel compares that path as written. Check the preview for duplicates if you use symlinks.

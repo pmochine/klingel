@@ -8,6 +8,7 @@ import { folderAvailable } from '../src/disk.ts'
 import { fixed } from '../src/live.ts'
 import { createOverview } from '../src/overview.ts'
 import { parseThreads } from '../src/threads.ts'
+import { unfold } from './unfold.ts'
 
 export function diskExample(single: boolean) {
   const root = mkdtempSync(join(tmpdir(), 'disks-'))
@@ -48,10 +49,9 @@ export async function checkDisks(page: Page, url: string, disk: ReturnType<typeo
   const opens: string[] = []
   page.on('request', request => { if (request.url().endsWith('/api/open')) opens.push(request.url()) })
   await page.goto(url)
-  await page.locator('.caller').waitFor()
-  assert.equal(await page.locator('.caller .name').textContent(), 'Discounts')
-  assert.equal(await page.locator('.more').textContent(), '+1')
-  assert.equal(await page.locator('.ring').getAttribute('aria-label'), '2 need you')
+  await unfold(page)
+  assert.equal(await page.locator('.row[data-state=needs_input]').count(), 2)
+  assert.match(await page.title(), /^\(2\) /)
   const row = page.locator('.row').filter({ hasText: 'Discounts' })
   const chooser = page.locator('#chooser')
   assert.equal(await row.getAttribute('href'), 't3code://threads/store/sale')
@@ -70,8 +70,7 @@ export async function checkDisks(page: Page, url: string, disk: ReturnType<typeo
   assert.equal(await row.getAttribute('href'), null)
   assert.equal(await page.locator('.row').count(), mobile ? 2 : 4)
   // An unplugged drive hides the question. The page must not claim that nobody waits.
-  assert.equal(await page.locator('#ringing').isVisible(), false)
-  assert.equal(await page.locator('.ring').count(), 0)
+  assert.equal(await page.locator('.row[data-state=needs_input]').count(), 0)
   assert.equal(await page.locator('.quick').count(), 0)
   const check = () => page.waitForResponse('**/api/connected/*')
   await Promise.all([check(), row.click()])

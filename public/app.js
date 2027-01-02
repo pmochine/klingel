@@ -16,7 +16,6 @@ function element(id) {
 }
 
 const search = /** @type {HTMLInputElement} */ (element('search'))
-const ringing = element('ringing')
 const dialog = /** @type {HTMLDialogElement} */ (element('chooser'))
 const demoDialog = /** @type {HTMLDialogElement} */ (element('demo-chat'))
 const settings = /** @type {HTMLDialogElement} */ (element('settings'))
@@ -42,20 +41,21 @@ const mac = navigator.platform.startsWith('Mac') && !phone
 const app = mac || phone
 // Only the page on the machine itself can open windows. Elsewhere there are links.
 const local = ['127.0.0.1', 'localhost'].includes(location.hostname)
-const embedded = window !== parent && location.search === '?t3' && location.hostname === '127.0.0.1'
+const embedded = document.documentElement.classList.contains('embedded')
 const desktop = 't3code://app'
-if (embedded) document.documentElement.classList.add('embedded')
-const storageKey = 'folded'
-const collapsed = new Set()
+const storageKey = 'unfolded'
+const unfolded = new Set()
+/** Groups folded during a search. */
 const temporary = new Set()
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey) ?? '[]')
-  if (Array.isArray(saved)) for (const name of saved) collapsed.add(name)
+  if (Array.isArray(saved)) for (const name of saved) unfolded.add(name)
 } catch { /* With blocked storage the choice lasts until the next load. */ }
 
 /** @type {Snapshot | null} */
 let data = null
-let needsOnly = false
+/** The chat that T3 Code shows next to the sidebar. */
+let here = ''
 let selected = ''
 let received = ''
 let disconnected = false
@@ -90,6 +90,47 @@ function plus() {
   path.setAttribute('d', 'M5 12h14M12 5v14')
   svg.append(path)
   return svg
+}
+
+const marks = {
+  needs_input: 'M6.100 6.300a1.950 1.950 0 1 1 2.900 1.700c-.6.350-1 .7-1 1.300M8 11.600v.01',
+  failed: 'M8 4.500v4.200M8 11.400v.01',
+  working: '',
+  done: 'm4.900 8.300 2.100 2.100 4.200-4.600',
+}
+
+/** @param {keyof typeof marks} state */
+function mark(state) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('viewBox', '0 0 16 16')
+  svg.setAttribute('aria-hidden', 'true')
+  const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle')
+  for (const [name, value] of Object.entries({ cx: 8, cy: 8, r: state === 'working' ? 6 : 7 })) circle.setAttribute(name, String(value))
+  svg.append(circle)
+  if (marks[state]) {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+    path.setAttribute('d', marks[state])
+    svg.append(path)
+  }
+  return svg
+}
+
+/** @param {State} state @returns {state is keyof typeof marks} */
+function active(state) {
+  return !!state && state !== 'quiet'
+}
+
+/** @param {ProjectView} project */
+function onScreen(project) {
+  return !!here && project.threads.some(thread => thread.id === here)
+}
+
+/** @param {State} state @param {string} [text] */
+function stateLabel(state, text = stateName(state)) {
+  const label = span('state', '')
+  if (active(state)) label.append(mark(state))
+  label.append(text)
+  return label
 }
 
 let toastTimer = 0
@@ -165,6 +206,30 @@ async function connected(project) {
   return (await result.json()).connected === true
 }
 
+/** Chats opened here. The next read of T3 Code can still call them done. */
+const seen = new Map()
+
+/** @param {string} id @param {string | null} updatedAt */
+function clearDone(id, updatedAt) {
+  for (const project of data?.groups.flatMap(group => group.projects) ?? []) {
+    for (const thread of project.threads) {
+      if (thread.id === id && thread.state === 'done' && thread.updatedAt === updatedAt) thread.state = 'quiet'
+    }
+    if (project.state === 'done' && !project.threads.some(thread => thread.state === 'done')) project.state = 'quiet'
+  }
+}
+
+/** @param {string} id */
+function visited(id) {
+  here = id
+  const thread = data?.groups.flatMap(group => group.projects).flatMap(project => project.threads).find(item => item.id === id)
+  if (thread?.state === 'done') {
+    seen.set(id, thread.updatedAt)
+    clearDone(id, thread.updatedAt)
+  }
+  if (data) render()
+}
+
 /** @param {HTMLAnchorElement} link @param {ProjectView} project */
 function guard(link, project) {
   if (project.machine && !embedded) return
@@ -182,7 +247,9 @@ function guard(link, project) {
       const target = new URL(link.href)
       if (target.host === 'threads') {
         const [, environment = '', thread = ''] = target.pathname.split('/')
-        parent.postMessage({ type: 'thread', environment: decodeURIComponent(environment), id: decodeURIComponent(thread) }, desktop)
+        const id = decodeURIComponent(thread)
+        parent.postMessage({ type: 'thread', environment: decodeURIComponent(environment), id }, desktop)
+        visited(id)
       } else if (opensHere(project)) {
         return void openProject(link, project)
       } else {
@@ -295,7 +362,7 @@ function projectRow(project) {
   }
   const name = identity(project)
   const primary = span('primary', '')
-  primary.append(span('dot', ''), name)
+  primary.append(name)
   if (project.threads.length > 1) {
     const count = span('count', digits(project.threads.length))
     count.setAttribute('aria-label', counted('chats', project.threads.length))
@@ -307,7 +374,8 @@ function projectRow(project) {
     warning.setAttribute('aria-label', warning.title)
     primary.append(warning)
   }
-  row.append(primary, span('state', offline(project) ? t('notConnected') : stateName(project.state)), timestamp(project.updatedAt))
+  if (onScreen(project)) row.setAttribute('aria-current', 'true')
+  row.append(primary, offline(project) ? stateLabel(null, t('notConnected')) : stateLabel(project.state), timestamp(project.updatedAt))
   const item = document.createElement('div')
   item.className = 'item'
   item.append(row)
@@ -366,7 +434,7 @@ function showChats(project) {
     chat.dataset.key = 'chat-' + project.id + '-' + thread.id
     chat.dataset.state = thread.state ?? 'unknown'
     chat.append(nameSpan('title', thread.title),
-      span('state', open ? stateName(thread.state) : offline(project) ? t('remoteOld') : t('badLink')), timestamp(thread.updatedAt))
+      open ? stateLabel(thread.state) : stateLabel(null, t(offline(project) ? 'remoteOld' : 'badLink')), timestamp(thread.updatedAt))
     chats.append(chat)
   }
   if (offline(project) || missing) return
@@ -400,76 +468,36 @@ function showChats(project) {
   }
 }
 
-/**
- * The header names the first project with a question. Silence makes no promise: a state can be unknown.
- * @param {ProjectView[]} waiting
- */
-function ring(waiting) {
-  const [project] = waiting
-  ringing.hidden = !project
-  if (!project) return ringing.replaceChildren()
-  const thread = project.threads.find(item => item.state === 'needs_input')
-  let { node, open } = thread ? chatElement(project, thread) : { node: null, open: false }
-  if (!node || !open) {
-    const button = makeButton()
-    button.addEventListener('click', () => choose(button, project))
-    node = button
-  }
-  node.className = 'caller'
-  node.dataset.key = 'caller-' + project.id
-  node.append(span('dot', ''), nameSpan('name', project.name), span('hidden', t('needs_input')))
-  if (thread) node.title = thread.title
-  ringing.replaceChildren(node)
-  if (waiting.length === 1) return
-  const more = makeButton()
-  more.className = 'more'
-  more.dataset.key = 'more'
-  more.textContent = '+' + digits(waiting.length - 1)
-  more.title = t(needsOnly ? 'showAll' : 'filter')
-  more.setAttribute('aria-label', more.title)
-  more.setAttribute('aria-pressed', String(needsOnly))
-  more.addEventListener('click', () => {
-    needsOnly = !needsOnly
-    search.value = ''
-    temporary.clear()
-    render()
-  })
-  ringing.append(more)
+function remember() {
+  try { localStorage.setItem(storageKey, JSON.stringify([...unfolded])) } catch { /* Only in this tab. */ }
 }
 
-/** @param {string} name @param {ProjectView[]} projects @param {boolean} filtered */
+/**
+ * A folded group still shows the projects where something happens and the one on screen.
+ * Order and place never change.
+ * @param {string} name @param {ProjectView[]} projects @param {boolean} filtered
+ */
 function groupSection(name, projects, filtered) {
-  const section = document.createElement('details')
-  const folded = filtered ? temporary : collapsed
-  section.open = !folded.has(name)
-  const summary = document.createElement('summary')
-  summary.dataset.key = 'group-' + name
-  if (data?.canEdit) summary.setAttribute('aria-keyshortcuts', 'F2')
-  const title = document.createElement('h2')
-  title.append(isolate(name))
-  title.title = name
+  const open = filtered ? !temporary.has(name) : unfolded.has(name)
+  const section = document.createElement('section')
+  const heading = document.createElement('h2')
+  const button = makeButton()
+  button.className = 'fold'
+  button.dataset.key = 'group-' + name
+  button.setAttribute('aria-expanded', String(open))
+  if (data?.canEdit) button.setAttribute('aria-keyshortcuts', 'F2')
   const amount = span('amount', digits(projects.length))
   amount.setAttribute('aria-hidden', 'true')
-  summary.append(title, amount, span('hidden', counted('projects', projects.length)))
-  const waiting = projects.filter(project => project.state === 'needs_input').length
-  if (waiting) {
-    const status = span('ring', digits(waiting))
-    status.title = counted('need', waiting)
-    status.setAttribute('aria-label', status.title)
-    status.setAttribute('role', 'img')
-    summary.append(status)
-  }
-  section.append(summary)
-  if (projects.length) section.append(...projects.map(projectRow))
-  else section.append(span('vacant', t('noProjects')))
-  section.addEventListener('toggle', () => {
-    if (!section.isConnected) return
-    if (section.open) folded.delete(name)
-    else folded.add(name)
-    if (!filtered) {
-      try { localStorage.setItem(storageKey, JSON.stringify([...collapsed])) } catch { /* Only in this tab. */ }
-    }
+  button.append(nameSpan('title', name), amount, span('hidden', counted('projects', projects.length)))
+  button.addEventListener('click', () => {
+    if (open === filtered) (filtered ? temporary : unfolded).add(name)
+    else (filtered ? temporary : unfolded).delete(name)
+    if (!filtered) remember()
+    render()
   })
+  heading.append(button)
+  section.append(heading, ...projects.filter(project => open || active(project.state) || onScreen(project)).map(projectRow))
+  if (open && !projects.length) section.append(span('vacant', t('noProjects')))
   return section
 }
 
@@ -496,12 +524,15 @@ function showNotice(projects) {
 
 /** @param {string} key */
 function restoreFocus(key) {
-  const target = Array.from(document.querySelectorAll('[data-key]')).find(el => el instanceof HTMLElement && el.dataset.key === key)
+  /** @param {string | undefined} key */
+  const find = key => Array.from(document.querySelectorAll('[data-key]')).find(el => el instanceof HTMLElement && el.dataset.key === key)
+  // A quiet project leaves a folded group. Its group keeps the focus.
+  const group = data?.groups.find(group => group.projects.some(project => key === project.id || key === 'new-' + project.id))
+  const target = find(key) ?? (group && find('group-' + group.name))
   if (target instanceof HTMLElement) {
     target.focus({ preventScroll: true })
     if (target.closest('#name-list')) target.scrollIntoView({ block: 'nearest' })
-  } else if (key.startsWith('caller-')) restoreFocus(key.slice(7)) // Answered: the project itself is still in the list.
-  else search.focus({ preventScroll: true })
+  } else search.focus({ preventScroll: true })
 }
 
 /** @param {string} text */
@@ -510,8 +541,8 @@ function searchText(text) {
 }
 
 function render() {
-  const active = document.activeElement
-  const key = active instanceof HTMLElement && active.dataset.key
+  const focused = document.activeElement
+  const key = focused instanceof HTMLElement && focused.dataset.key
   const projects = data?.groups.flatMap(group => group.projects) ?? []
   showNotice(projects)
   element('environment-hint').hidden = embedded || !(data?.linksOnly || projects.some(project => project.machine))
@@ -522,7 +553,6 @@ function render() {
     element('project').textContent = ''
     groups.replaceChildren()
     element('total').textContent = ''
-    ringing.hidden = true
     element('empty').hidden = false
     element('setup').hidden = true
     restore.hidden = true
@@ -531,26 +561,22 @@ function render() {
     reset.textContent = t('retry')
     return
   }
-  const waiting = projects.filter(project => project.state === 'needs_input')
-  const required = waiting.length
-  // The last answer can arrive while only waiting projects are shown.
-  if (required < 2) needsOnly = false
-  ring(waiting)
+  // A failed chat stopped before its work was done, so it needs a look, too.
+  const required = projects.filter(project => project.state === 'needs_input' || project.state === 'failed').length
   const query = searchText(search.value.trim())
   const matches = !query ? data.groups : data.groups.map(group => {
     if (searchText(group.name).includes(query)) return group
     return { name: group.name, projects: group.projects.filter(p =>
       searchText(p.name).includes(query) || searchText(machineName(p)).includes(query)) }
   })
-  const filtered = needsOnly || !!query
+  const filtered = !!query
   element('total').textContent = counted('projects', projects.length)
   element('badge').hidden = !data.demo
   document.title = required ? '(' + digits(required) + ') ' + product : product
   if (embedded) parent.postMessage({ type: 'waiting', count: disconnected ? 0 : required }, desktop)
   const sections = []
   for (const group of matches) {
-    const visible = group.projects.filter(p => !needsOnly || p.state === 'needs_input')
-    if (visible.length || !filtered) sections.push(groupSection(group.name, visible, filtered))
+    if (group.projects.length || !filtered) sections.push(groupSection(group.name, group.projects, filtered))
   }
   groups.replaceChildren(...sections)
   const canRestore = !filtered && !projects.length && data.canEdit && !data.setup
@@ -582,7 +608,6 @@ search.addEventListener('input', () => { temporary.clear(); if (data) render() }
 reset.addEventListener('click', () => {
   if (!data) return void refresh()
   search.value = ''
-  needsOnly = false
   render()
   search.focus()
 })
@@ -592,15 +617,19 @@ reset.addEventListener('click', () => {
  * @param {string} key @param {HTMLElement} from
  */
 function navigationTarget(key, from) {
-  if (/^[1-9]$/.test(key)) return groups.querySelectorAll('summary')[Number(key) - 1]
+  if (/^[1-9]$/.test(key)) return groups.querySelectorAll('.fold')[Number(key) - 1]
   if (key !== 'ArrowDown' && key !== 'ArrowUp') return
-  const rows = Array.from(groups.querySelectorAll('summary, details[open] .row'))
+  const rows = Array.from(groups.querySelectorAll('.fold, .row'))
   const current = from.closest('.item')?.querySelector('.row') ?? from
   const index = rows.indexOf(current)
   if (index < 0) return key === 'ArrowDown' ? rows[0] : rows.at(-1)
   return rows[index + (key === 'ArrowDown' ? 1 : -1)] ?? current
 }
 
+if (embedded) addEventListener('message', event => {
+  if (event.source !== parent || event.origin !== desktop || event.data?.type !== 'here' || typeof event.data.id !== 'string') return
+  visited(event.data.id)
+})
 // Keys pressed in the frame never reach T3 Code, so pass the sidebar shortcut on.
 if (embedded) addEventListener('keydown', event => {
   if (event.code !== 'KeyK' || !event.metaKey || !event.altKey || event.ctrlKey || event.shiftKey || event.repeat) return
@@ -715,9 +744,9 @@ function changed(before, after, group) {
   if (query && searchText(before).includes(query) && !searchText(after).includes(query)) search.value = after
   if (group && before !== after) {
     if (temporary.delete(before)) temporary.add(after)
-    if (collapsed.delete(before)) {
-      collapsed.add(after)
-      try { localStorage.setItem(storageKey, JSON.stringify([...collapsed])) } catch { /* Only in this tab. */ }
+    if (unfolded.delete(before)) {
+      unfolded.add(after)
+      remember()
     }
     for (const { from } of layers) {
       if (from.dataset.key === 'group-' + before) from.dataset.key = 'group-' + after
@@ -744,7 +773,6 @@ async function refresh() {
       disconnected = false
       received = ''
       search.value = ''
-      needsOnly = false
       return
     }
     if (!response.ok) throw new Error('Request failed')
@@ -752,6 +780,7 @@ async function refresh() {
     if (request.signal.aborted) return
     if (next.version !== 1 || !Array.isArray(next.groups)) throw new Error('Unknown format')
     data = next
+    for (const [id, updatedAt] of seen) clearDone(id, updatedAt)
     denied = false
     received = new Date().toISOString()
     disconnected = false

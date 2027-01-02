@@ -20,7 +20,7 @@ export function fillDemoChat(dialog, project, thread) {
   const messages = dialog.querySelector('#messages')
   if (!title || !messages) return
   title.replaceChildren(isolate(project), ' · ', isolate(thread ? thread.title : t('newTitle')))
-  const lines = scripts[thread ? thread.state ?? 'quiet' : 'new'] ?? []
+  const lines = scripts[thread ? thread.state ?? 'quiet' : 'new'] ?? scripts.quiet ?? []
   messages.replaceChildren(...lines.map(([who, key]) => {
     const message = document.createElement('p')
     message.className = 'message ' + who

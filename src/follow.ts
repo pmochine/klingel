@@ -36,6 +36,25 @@ export async function listProjects(file = databasePath()): Promise<ListedProject
   }
 }
 
+/**
+ * IDs of chats with a result newer than the last visit. The t3 command does not report visits.
+ * Only IDs and two dates are compared. Any surprise throws, and the chats stay quiet.
+ */
+export async function unseenChats(file = databasePath()): Promise<Set<string>> {
+  const { DatabaseSync } = await import('node:sqlite')
+  const database = new DatabaseSync(file, { readOnly: true })
+  try {
+    database.exec('PRAGMA busy_timeout = 200')
+    const rows = database.prepare(`SELECT thread_id AS id FROM orchestration_v2_projection_threads AS thread
+      WHERE deleted_at IS NULL AND archived_at IS NULL AND json_extract(payload_json, '$.lastVisitedAt') < (
+        SELECT CASE WHEN status = 'completed' THEN json_extract(payload_json, '$.completedAt') END
+        FROM orchestration_v2_projection_runs WHERE thread_id = thread.thread_id ORDER BY ordinal DESC LIMIT 1)`).all()
+    return new Set(rows.flatMap(({ id }) => typeof id === 'string' ? [id] : []))
+  } finally {
+    database.close()
+  }
+}
+
 /** "Shop · Website" belongs to an existing group called Shop. */
 function namedGroup(groups: GroupEntry[], title: string) {
   const [prefix, ...rest] = title.split(' · ')
