@@ -294,7 +294,8 @@ dialog::backdrop { background: rgb(0 0 0 / 50%) }
 .heading h2 { font-weight: 600 }
 .close { display: grid; place-items: center; min-width: var(--touch); border-radius: .5rem; color: var(--muted) }
 .close svg { width: 1rem; height: 1rem }
-#settings-button { border: 1px solid var(--line); border-radius: .5rem; background: var(--control); padding: 0 .625rem; font-weight: 500; white-space: nowrap }
+#settings-button { display: grid; place-items: center; min-width: var(--touch); border-radius: .5rem; color: var(--muted) }
+#settings-button svg { stroke-width: 1.75 }
 
 /* The settings page takes the place of the list. One step leads back. */
 body:has(#settings:not([hidden])) > :is(header, main, footer) { display: none }
@@ -410,7 +411,7 @@ footer { margin-top: 3rem; text-align: center; font-size: .6875rem; color: var(-
 
 @media (hover: hover) {
   .name-row:hover, .edit:hover, #back:hover, #settings-button:hover, .outline:hover:enabled { background: var(--hover) }
-  .name-row:hover .edit, .edit:hover, .tabs button:hover { color: var(--ink) }
+  .name-row:hover .edit, .edit:hover, #settings-button:hover, .tabs button:hover { color: var(--ink) }
   .item:hover .row, .chat[href]:hover, .fold:hover, .close:hover, .choice:hover, .quick:hover, #reset:hover { background: var(--hover) }
   .fold:hover, .item:hover .name, .choice:hover, .quick:hover { color: var(--ink) }
   .item:hover .actions { opacity: 1; pointer-events: auto }
@@ -456,7 +457,7 @@ html.embedded {
 .embedded .brand { flex: none; order: 2; margin: 0 }
 .embedded .brand > :not(#settings-button) { display: none }
 .embedded header { flex-wrap: nowrap; gap: .25rem; margin-inline: -.5rem; padding: 0 .5rem .5rem; border-bottom: 1px solid var(--line) }
-.embedded #settings-button { margin: 0; font-size: .78125rem }
+.embedded #settings-button { margin: 0 }
 .embedded .bar { margin-inline: -.5rem; padding: 0 .5rem .5rem }
 .embedded #notice { margin-inline: -.5rem; border-bottom: 1px solid var(--line) }
 .embedded .field :is(select, input) { font-size: .8125rem }

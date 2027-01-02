@@ -156,7 +156,7 @@ Quote names with spaces, as in `klingel rename shop "Online shop"`. If several n
 
 ## Languages and themes
 
-The page follows your browser language and system theme. Open **Settings** beside the name to choose a language, a mode (System, Light or Dark) and colors (Original, Berlin door, Plum, Sand or Forest). Each browser remembers its choices. The sidebar inside T3 Code follows the T3 Code theme instead, including your own themes.
+The page follows your browser language and system theme. Open **Settings** with the gear to choose a language, a mode (System, Light or Dark) and colors (Original, Berlin door, Plum, Sand or Forest). Each browser remembers its choices. The sidebar inside T3 Code follows the T3 Code theme instead, including your own themes.
 
 The page supports English, German, Spanish, French, Italian, Brazilian Portuguese, Dutch, Polish, Turkish, Ukrainian, Arabic (right to left), Japanese, Korean and Simplified Chinese. Other languages fall back to English. The command line stays in English.
 
