@@ -55,6 +55,9 @@ export function workspace(scheme: 'light' | 'dark') {
     #box i { display:grid; place-items:center; width:28px; height:28px; border-radius:50%; background:var(--line) }
     .dark #box i { background:#34343a }
     #box.full i, .dark #box.full i { background:var(--blue); color:#fff }
+    #hero { display:none; margin:auto 0 22px; text-align:center; font-size:23px; letter-spacing:-.4px }
+    #hero small { display:block; margin-top:5px; font-size:13px; letter-spacing:0; color:var(--soft) }
+    .fresh #log { display:none } .fresh #hero { display:block } .fresh #box { margin-bottom:auto }
     #lights { position:fixed; left:14px; top:20px; z-index:9; display:flex; gap:8px } #lights u { width:12px; height:12px; border-radius:50% }
   </style><body><div id="root">
     <nav><div class="bar">${picture('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M16 15l-3-3 3-3"/>')}
@@ -62,13 +65,14 @@ export function workspace(scheme: 'light' | 'dark') {
       <div class="find">${picture('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>')}Search${picture('<path d="M12 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M18.500 3.500l2 2L12 14l-3 1 1-3Z"/>')}</div>
       <div id="done"></div><h4>Working</h4><div id="working"></div></nav>
     <article><div class="bar"><span></span>/<b></b></div><div id="log"></div>
+      <div id="hero"><span></span><small>or start without a project</small></div>
       <div id="box"><div id="text"></div><div>${picture('<path d="m20 11-8.500 8.500a5 5 0 0 1-7-7L13 4a3.300 3.300 0 0 1 4.700 4.700l-8.300 8.300a1.700 1.700 0 0 1-2.400-2.400L14.500 7"/>')}<i>${picture('<path d="M12 19V5M6 11l6-6 6 6"/>')}</i></div></div></article>
   </div><script>
     const chats = ${JSON.stringify(chats)}
     const at = id => document.getElementById(id)
     let current
     function draw() {
-      current = chats.find(chat => chat.id === decodeURIComponent(location.hash.split('/')[2] ?? '')) ?? current
+      if (!current?.title.startsWith('New')) current = chats.find(chat => chat.id === decodeURIComponent(location.hash.split('/')[2] ?? '')) ?? current
       for (const name of ['done', 'working']) at(name).replaceChildren(...chats.filter(chat => (chat.state === 'Working') === (name === 'working')).map(chat => {
         const link = document.createElement('a'), state = document.createElement('small')
         link.className = chat === current ? 'on' : ''
@@ -82,6 +86,12 @@ export function workspace(scheme: 'light' | 'dark') {
     }
     addEventListener('hashchange', draw)
     addEventListener('type', event => { at('text').textContent = event.detail; at('box').className = 'full' })
+    addEventListener('fresh', event => {
+      current = { title: 'New thread', project: event.detail, messages: [] }
+      document.querySelector('article').className = 'fresh'
+      document.querySelector('#hero span').textContent = 'What should we build in ' + event.detail + '?'
+      draw()
+    })
     addEventListener('ring', event => { chats.find(chat => chat.id === event.detail).state = 'Waiting'; draw() })
     addEventListener('send', () => {
       current.messages.push(['you', at('text').textContent], ['tool', 'Updating the discount rules'])

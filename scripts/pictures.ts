@@ -96,7 +96,15 @@ async function film(page: Page, states: Map<string, State>): Promise<Film> {
   await click(toggle, 9)
   await needs('1')
   await list.locator('.lane').first().getByText('Home').waitFor()
-  await take(24)
+  await take(12)
+  say('A quiet project? ', 'Start a new chat.')
+  await take(4)
+  await click(list.locator('.lane').last().getByText('Travel'))
+  await row('Packing list').waitFor()
+  await take(6)
+  await click(row('Packing list'), 6)
+  await page.getByText('What should we build in').waitFor()
+  await take(30)
   return { shots, moves, captions, length: tick }
 }
 
@@ -183,10 +191,18 @@ async function pictures(browser: Browser, origin: string, scheme: Scheme) {
   const states = new Map<string, State>()
   const html = wrapFrontend(workspace(scheme), Number(new URL(origin).port))
   try {
+    const page = await context.newPage()
     await context.route('**/*', async route => {
       const request = route.request()
       const url = new URL(request.url())
       if (url.origin === parentOrigin) return route.fulfill({ contentType: 'text/html', body: html })
+      // The real server asks T3 Code to open the folder. Here the drawn window does it.
+      if (url.origin === origin && url.pathname === '/api/open') {
+        const { id } = request.postDataJSON()
+        const name = invented.overview.snapshot().groups.flatMap(group => group.projects).find(project => project.id === id)!.name
+        await route.fulfill({ status: 204 })
+        return page.evaluate(name => { dispatchEvent(new CustomEvent('fresh', { detail: name })) }, name)
+      }
       if (url.origin !== origin || request.method() !== 'GET') return route.abort()
       // The invented folders do not exist on this disk.
       if (url.pathname.startsWith('/api/connected/')) return route.fulfill({ json: { connected: true } })
@@ -195,6 +211,8 @@ async function pictures(browser: Browser, origin: string, scheme: Scheme) {
       if (url.pathname === '/api/projects') {
         const data = await response.json()
         for (const project of data.groups.flatMap((group: { projects: object[] }) => group.projects)) {
+          // T3 Code reports these IDs for real projects.
+          if (!project.threads.length) project.draft = 't3code://new/draft?environmentId=demo&projectId=' + project.id
           const state = states.get(project.name)
           if (!state) continue
           project.state = project.threads[0].state = state
@@ -206,7 +224,6 @@ async function pictures(browser: Browser, origin: string, scheme: Scheme) {
       headers['content-security-policy'] = headers['content-security-policy']!.replace('t3code://app', parentOrigin)
       return route.fulfill({ response, headers, body: (await response.text()).replace('t3code://app', parentOrigin) })
     })
-    const page = await context.newPage()
     page.setDefaultTimeout(7500)
     await page.clock.setFixedTime(new Date(now))
     const scenes = await film(page, states)
