@@ -90,8 +90,6 @@ export async function install(service: Service, settings: Settings = { groups: [
     console.error('The login service cannot sign in to T3 Code. For linked computers, use SSH or run in the foreground. ' + approvalGuide)
   }
   if (settings.machines?.some(machine => machine.via !== 't3')) programs.push('ssh')
-  if (settings.herdr) programs.push('herdr')
-  if (settings.cmux) programs.push('cmux')
   const target = file(service.home)
   mkdirSync(dirname(target), { recursive: true })
   mkdirSync(join(service.home, 'Library/Logs'), { recursive: true })

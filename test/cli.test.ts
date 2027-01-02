@@ -25,15 +25,14 @@ test('list asks the running server, path and open need exactly one match', async
   assert.ok(address && typeof address !== 'string')
   const opened: string[] = []
   const settings = { ...sample.settings, port: address.port }
-  const open = async (place: string, target: { path: string }) => { opened.push(place + ' ' + target.path) }
+  const open = async (path: string) => { opened.push(path) }
   const listed = JSON.parse(await command('list', 'stencil', { settings, json: true }))
   assert.equal(listed[0].path, '/sample/p8')
   assert.equal(await command('open', 'stencil', { settings, open }), 'stencil is open in T3 Code.')
-  assert.deepEqual(opened, ['t3 /sample/p8'])
+  assert.deepEqual(opened, ['/sample/p8'])
   assert.equal(await command('path', 'stencil', { settings }), '/sample/p8')
   await assert.rejects(command('open', 'garden', { settings, open }), /Several projects/)
   await assert.rejects(command('path', 'nowhere', { settings }), /No project matches/)
-  await assert.rejects(command('open', 'stencil', { settings: { ...settings, herdr: false }, herdr: true, open }), /herdr is not enabled/)
   await assert.rejects(command('list', '', { settings: { groups: [] } }), /No projects yet/)
   assert.equal(opened.length, 1)
 })

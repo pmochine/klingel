@@ -3,15 +3,11 @@ import { isIP } from 'node:net'
 import { isAbsolute } from 'node:path'
 import { configPath, defaultPort } from './meta.ts'
 import { projectKey, projectPath } from './paths.ts'
-import { validSession } from './run.ts'
 
 interface Entry {
   name: string
-  /** herdr session. Only used when "herdr" is true. */
-  session?: string
   order?: number
   hidden?: boolean
-  open?: 't3' | 'herdr'
 }
 
 export interface SshMachine {
@@ -34,7 +30,6 @@ export type Machine = SshMachine | LinkedMachine
 export interface ProjectEntry extends Entry {
   machine?: string
   path: string
-  workspace?: string
   /** T3 project id, so that a phone can open a project that has no chat yet. */
   t3?: string
 }
@@ -51,8 +46,6 @@ export interface Settings {
   t3Frontend?: boolean
   /** Add new local T3 projects to this file while the page is in use. */
   t3Projects?: boolean
-  herdr?: boolean
-  cmux?: boolean
   hosts?: string[]
   allowedLogins?: string[]
   machines?: Machine[]
@@ -63,10 +56,7 @@ export interface Project {
   name: string
   machine?: Machine
   path: string
-  session?: string
-  workspace?: string
   t3?: string
-  opens: 't3' | 'herdr'
 }
 
 export interface Group {
@@ -97,10 +87,8 @@ const optionalBoolean = (value: unknown) => value === undefined || typeof value 
 
 function entry(value: unknown, where: string): asserts value is Record<string, unknown> {
   require_(record(value) && label(value.name), where + '.name must be a non-empty string')
-  require_(value.session === undefined || (label(value.session) && validSession(value.session)), where + '.session is not a session name')
   require_(value.order === undefined || Number.isFinite(value.order), where + '.order must be a number')
   require_(optionalBoolean(value.hidden), where + '.hidden must be true or false')
-  require_(value.open === undefined || value.open === 't3' || value.open === 'herdr', where + '.open must be "t3" or "herdr"')
 }
 
 function host(value: unknown) {
@@ -129,6 +117,7 @@ export function machineFor(settings: Settings, name: string): Machine | undefine
   return machine
 }
 
+// Unknown fields are kept. Files from 0.1 can still contain herdr and cmux settings.
 function validate(value: unknown): asserts value is Settings {
   require_(record(value) && Array.isArray(value.groups), 'the file needs a "groups" list')
   const port = value.port === undefined ? defaultPort : value.port
@@ -137,8 +126,6 @@ function validate(value: unknown): asserts value is Settings {
     && value.t3Port >= 1 && value.t3Port <= 65535), 't3Port must be between 1 and 65535')
   require_(optionalBoolean(value.t3Frontend), 't3Frontend must be true or false')
   require_(optionalBoolean(value.t3Projects), 't3Projects must be true or false')
-  require_(optionalBoolean(value.herdr), 'herdr must be true or false')
-  require_(optionalBoolean(value.cmux), 'cmux must be true or false')
   require_(value.hosts === undefined || (Array.isArray(value.hosts) && value.hosts.every(host)), 'hosts must list host names, optionally with a port')
   require_(value.allowedLogins === undefined || (Array.isArray(value.allowedLogins)
     && value.allowedLogins.every(login => label(login) && !/[,\s]/.test(login))), 'allowedLogins must list single logins')
@@ -183,7 +170,6 @@ function validate(value: unknown): asserts value is Settings {
           && project.t3.length <= 256, at + ' needs a T3 project id and an absolute path')
         require_(!project.path.split('/').includes('..') && project.path.length <= 4096, at + '.path is not a valid remote path')
       }
-      require_(project.workspace === undefined || label(project.workspace), at + '.workspace must be a non-empty string')
       require_(project.t3 === undefined || (typeof project.t3 === 'string' && /^[\w:-]+$/.test(project.t3)), at + '.t3 is not a project id')
     })
   })
@@ -222,7 +208,6 @@ export function ordered<T extends { order?: number }>(entries: T[]) {
 
 /** The visible projects. A hidden entry also blocks every other entry with the same folder. */
 export function catalog(settings: Settings): Group[] {
-  const herdr = settings.herdr === true
   const machines = new Map(settings.machines?.map(machine => [machine.name, machine]))
   const blocked = new Set<string>()
   const groups = ordered(settings.groups).map(group => ({
@@ -233,33 +218,21 @@ export function catalog(settings: Settings): Group[] {
       if (project.machine !== undefined && !machine) throw new ConfigError('Unknown project machine')
       const path = projectPath(project.path, project.machine)
       if (group.hidden || project.hidden) blocked.add(projectKey(path, project.machine))
-      const localSession = herdr && !machine
       return {
         name: project.name, path, ...(machine && { machine }),
-        session: localSession ? project.session ?? group.session : undefined,
-        workspace: localSession ? project.workspace : undefined,
         ...(project.t3 && { t3: project.t3 }),
-        opens: localSession ? project.open ?? group.open ?? 't3' : 't3',
       }
     }),
   }))
-  const visible = new Map<string, Project>()
+  const visible = new Set<string>()
   return groups.filter(group => !group.hidden).map(group => ({
     name: group.name,
     projects: group.projects.filter(project => {
       const key = projectKey(project.path, project.machine?.name)
-      if (blocked.has(key)) return false
-      const first = visible.get(key)
-      if (!first) {
-        visible.set(key, project)
-        return true
-      }
-      // The first name and group stay. A duplicate may still add the herdr session.
-      if (!first.session && project.session) {
-        first.session = project.session
-        first.workspace ??= project.workspace
-      }
-      return false
+      // The first name and group stay.
+      if (blocked.has(key) || visible.has(key)) return false
+      visible.add(key)
+      return true
     }),
   }))
 }

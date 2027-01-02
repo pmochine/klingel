@@ -9,7 +9,7 @@ import { home, settled, start } from './helpers.ts'
 test('The demo shows invented projects and touches neither T3 nor the configuration', async t => {
   const { folder, env, stub } = home(t)
   const marker = join(folder, 'called')
-  for (const name of ['t3', 'herdr', 'cmux', 'ssh']) stub(name, `require('node:fs').writeFileSync(${JSON.stringify(marker)}, '')`)
+  for (const name of ['t3', 'ssh']) stub(name, `require('node:fs').writeFileSync(${JSON.stringify(marker)}, '')`)
   const file = join(folder, relative(homedir(), configPath))
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, '{ not even valid')
@@ -22,12 +22,12 @@ test('The demo shows invented projects and touches neither T3 nor the configurat
   assert.equal(projects[0].name, 'Online shop')
   assert.equal(projects[0].threads.length, 1)
   assert.equal(projects[0].threads[0].title, 'Weekend discount')
-  for (const state of ['needs_input', 'working', 'to_review', 'quiet']) {
+  for (const state of ['needs_input', 'working', 'quiet']) {
     assert.ok(projects.some((project: { state: string }) => project.state === state), state)
   }
   const response = await fetch(origin + '/api/open', {
     method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ id: projects[0].id, target: 't3' }),
+    body: JSON.stringify({ id: projects[0].id }),
   })
   assert.equal(response.status, 403)
   const before = await (await fetch(origin + '/api/names')).json()

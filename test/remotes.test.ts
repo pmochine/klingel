@@ -23,7 +23,6 @@ function fleet(count: number): Settings {
 
 const local = {
   readThreads: async (folder: string) => parseThreads(folder === path ? [thread('here')] : []),
-  readSession: async () => [],
 }
 
 test('Twenty machines have four slots, independent local reads and one batch per machine', async () => {

@@ -36,7 +36,7 @@ const usage = 'Usage:\n' + [
   ['path <name>', 'folder of one project'],
   ['relocate <name> <folder>', 'correct a project path without moving files'],
   ['relocate --disk <old> <new>', 'correct all paths under a drive or folder'],
-  ['open <name> [--herdr]', 'open one project'],
+  ['open <name>', 'open one project'],
   ['rename <name> <new name>', 'rename a project'],
   ['rename --group <old> <new>', 'rename a group'],
   ['move <project> <group>', 'move a project to an existing or new group'],
@@ -121,7 +121,7 @@ async function main(argv: string[]) {
       args: argv, allowPositionals: true,
       options: {
         demo: { type: 'boolean' }, port: { type: 'string' }, log: { type: 'string' }, yes: { type: 'boolean' },
-        json: { type: 'boolean' }, herdr: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+        json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean', short: 'v' },
         linked: { type: 'boolean' }, t3: { type: 'boolean' }, 't3-port': { type: 'string' },
         depth: { type: 'string' }, recent: { type: 'string' }, ssh: { type: 'string' }, start: { type: 'boolean' },
@@ -137,7 +137,7 @@ async function main(argv: string[]) {
   const allowed: Record<string, string[]> = {
     start: ['demo', 'port', 'log', 't3-port'],
     init: ['yes', 'machine', 'depth', 'recent', 'ssh', 'start', 'port', 't3', 'linked', 't3-port'],
-    list: ['json', 'machine'], path: ['machine'], open: ['herdr', 'machine'], service: [], 't3-frontend': [],
+    list: ['json', 'machine'], path: ['machine'], open: ['machine'], service: [], 't3-frontend': [],
     relocate: ['disk', 'machine'], rename: ['group', 'machine'], move: ['machine'], hide: ['group', 'machine'], show: ['group', 'machine'], edit: [],
   }
   const key = name ?? 'start'

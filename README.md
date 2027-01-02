@@ -10,7 +10,7 @@
 
 <p align="center">
   <strong>Every project has a name on the door.</strong><br>
-  Klingel shows you who's ringing.
+  Just ring.
 </p>
 
 <p align="center">
@@ -25,7 +25,9 @@
 
 ---
 
-Klingel brings projects from one computer or many to a single page. See what needs you, what’s running and what’s ready to review. Tap a waiting project to open its chat in T3 Code.
+All your T3 Code projects in groups, next to your chats. Click one to open its chat. A quiet project stays in its place, so you find it again after weeks. Click it to start a new chat.
+
+If a chat has a question, its project turns red and its name appears at the top. Klingel brings projects from one computer or many to a single list.
 
 Keep everything on one always-on computer and run Klingel on your laptop. Use a linked T3 environment or SSH. Tailscale is optional and only used for the phone setup below.
 
@@ -35,7 +37,7 @@ Unofficial. Not affiliated with or endorsed by T3 Tools, Inc.
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/klingel-dark.png">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/klingel-light.png">
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/klingel-dark.gif">
-  <img src="docs/images/klingel-light.gif" width="100%" alt="The Klingel sidebar inside a T3 Code window, with invented projects. One of 13 projects needs an answer. A click on Online shop opens its Weekend discount chat. After the reply, the project moves to Working. The sidebar folds into a bell, and the bell shows that another project needs you. A click on the quiet project Packing list opens a new chat.">
+  <img src="docs/images/klingel-light.gif" width="100%" alt="The Klingel sidebar inside a T3 Code window, with invented projects. 13 projects sit in four groups. Online shop needs an answer, so its name is red at the top. A click on it opens the Weekend discount chat. After the reply the name disappears and the list stays in place. The sidebar folds into a bell, and the bell shows that another project needs you. A click on the quiet project Packing list opens a new chat.">
 </picture>
 
 The animation shows the optional [T3 Code sidebar](#t3-code-sidebar-experimental) for macOS in a drawn window with invented chats. Klingel also runs in any browser.
@@ -46,8 +48,6 @@ The animation shows the optional [T3 Code sidebar](#t3-code-sidebar-experimental
 - Node.js 22 or newer
 - [T3 Code](https://github.com/pingdotgg/t3code) 0.1.18. Local folders and SSH need the `t3` command on the computer with the projects.
 - `init --linked` and `init --t3` need a running T3 Code server on your laptop. Install the local `t3` command to find it or pass `--t3-port <port>` with its local HTTP port.
-
-[herdr](https://herdr.dev) and cmux are optional and stay off unless you turn them on.
 
 ## Install
 
@@ -67,9 +67,11 @@ Both commands preview the names, ask before saving and print the address to open
 
 For projects on this computer, run `npx klingel init --start`. Open `http://127.0.0.1:43110`. Next time, run `npx klingel`. To get the shorter command, install with `npm install -g klingel`.
 
-Try `npx klingel --demo` for an invented example. Tap **Business**, then **Online shop** to see the discount question. **All** shows the full list. The demo reads no configuration, runs no T3 commands and forgets edits when it stops.
+Try `npx klingel --demo` for an invented example. Click the red **Online shop** at the top to see its question. The demo reads no configuration, runs no T3 commands and forgets edits when it stops.
 
-**Who’s waiting?** names the first project with the group’s most urgent state. **+2** means two more projects share that state. In **All**, a folded group shows the number of projects that need you next to the total.
+Groups and projects keep the order from your configuration. Activity never moves them. Groups start open and your browser remembers the ones you fold.
+
+A red dot marks a project that needs you, a blue dot marks one that works. The red number next to a group counts the projects that need you. The name at the top opens the chat with the question. **+2** means that two more projects need you. Click it to see only those.
 
 Use **↑** and **↓** to move through visible rows. Press **Enter** to open a project or chat, or to expand a group. Press **1** to **9** to jump to a group in display order. Press **/** to search.
 
@@ -95,7 +97,7 @@ If a drive or computer drops out, the page says **Not connected**. The last chat
 | `klingel relocate <name> <folder>` | correct a single project path |
 | `klingel list [query]` | projects, state and open chats (`--json` for scripts) |
 | `klingel path <name>` | print the folder of a project |
-| `klingel open <name>` | open it in T3 Code (`--herdr` for herdr) |
+| `klingel open <name>` | open it in T3 Code |
 | `klingel service install` | start at login, macOS only, needs the global install |
 
 ## Several machines
@@ -202,8 +204,6 @@ Klingel reloads `~/.config/klingel/config.json` when you edit it. Restart after 
 ```json
 {
   "port": 43110,
-  "herdr": false,
-  "cmux": false,
   "groups": [
     { "name": "Business", "order": 1, "projects": [
       { "name": "Online shop", "path": "~/code/business/shop" },
@@ -218,21 +218,21 @@ Klingel reloads `~/.config/klingel/config.json` when you edit it. Restart after 
 - `order` sorts groups and projects. `hidden` removes a group or project, including other entries for the same folder on that machine.
 - Set `t3` to the T3 project ID to open a draft by link.
 - When you rename a group, `initName` remembers its suggested name for future scans. If a group has no single parent folder, clearing its name restores the original group name.
-- With `"herdr": true`, a group or local project can set `session`. A project can also set `workspace` by ID or label.
-- Set `"open": "herdr"` to open herdr on click. Set `"cmux": true` to bring the cmux window with that session to the front.
 
 ## Privacy
 
 - No telemetry. The page loads everything locally. Only the computers you select receive SSH requests. Linked reads go through your local T3 server.
 - Chat titles are read from T3 Code, held in memory and shown to you. No chat content is stored or logged. The log holds fixed messages only.
-- Your browser remembers the view, folded group names, language, mode and colors.
+- Your browser remembers folded group names, language, mode and colors.
 - The server checks `Host` and `Origin` and sends a strict content security policy. It limits command time and output. Only SSH uses a shell on the other computer.
 - Anyone who can run programs on your computer can read and edit the list. It is meant for a single-user machine.
 
 ## Limits
 
 - A chat that failed counts as "Needs you" until you continue or settle it.
-- "To review" needs herdr. T3 Code does not report whether you have seen a finished chat, so without herdr finished chats count as quiet.
+- T3 Code does not report whether you have seen a finished chat. Finished chats count as quiet.
+- If a local subagent has a question, its main chat turns red after about 30 seconds. Klingel checks up to four subagents per project. If a check fails or there are more, the state is unknown. Subagents on SSH and linked computers, and subagents of subagents, still look like running work.
+- A question at the end of a normal message is not a request in T3 Code, so Klingel cannot see it.
 - Folder scans find Git repositories. They skip linked worktrees, submodules, hidden folders, system folders and backups. You can import projects outside Git from T3 Code.
 - If a folder check times out during `init`, Klingel compares that path as written. Check the preview for duplicates if you use symlinks.
 - Klingel checks one folder at a time per drive under `/Volumes`, `/mnt`, `/net`, `/media/<user>` and `/run/media/<user>`. Elsewhere, it allows two checks per parent folder. If both get stuck, siblings can look disconnected until one check exits. The overall limit is 16 checks.

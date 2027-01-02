@@ -3,7 +3,7 @@
   "lang": "en",
   "name": "{{product}}",
   "short_name": "{{product}}",
-  "description": "Every project has a name on the door",
+  "description": "All your T3 Code projects in groups",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

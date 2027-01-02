@@ -35,7 +35,6 @@ async function setup(t: TestContext, t3Frontend = false) {
         status: 'running', settled: false, snoozed: false,
       }])
     },
-    async readSession() { throw new Error('Must not be called') },
   })
   const server = await serve({ live: fixed(settings, overview), port: 0, log })
   t.after(() => { server.close(); server.closeAllConnections() })

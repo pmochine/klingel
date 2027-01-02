@@ -16,7 +16,7 @@ function element(id) {
 }
 
 const search = /** @type {HTMLInputElement} */ (element('search'))
-const filter = /** @type {HTMLButtonElement} */ (element('attention'))
+const ringing = element('ringing')
 const dialog = /** @type {HTMLDialogElement} */ (element('chooser'))
 const demoDialog = /** @type {HTMLDialogElement} */ (element('demo-chat'))
 const settings = /** @type {HTMLDialogElement} */ (element('settings'))
@@ -46,20 +46,12 @@ const embedded = window !== parent && location.search === '?t3' && location.host
 const desktop = 't3code://app'
 if (embedded) document.documentElement.classList.add('embedded')
 const storageKey = 'folded'
-const viewKey = 'view'
-const narrow = matchMedia('(max-width: 44rem)')
 const collapsed = new Set()
 const temporary = new Set()
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey) ?? '[]')
   if (Array.isArray(saved)) for (const name of saved) collapsed.add(name)
 } catch { /* With blocked storage the choice lasts until the next load. */ }
-
-/** @type {'waiting' | 'all'} */
-let view = 'waiting'
-/** @type {string | null} */
-let opened = null
-try { if (localStorage.getItem(viewKey) === 'all') view = 'all' } catch { /* Then the start view applies. */ }
 
 /** @type {Snapshot | null} */
 let data = null
@@ -90,28 +82,22 @@ function nameSpan(style, text) {
   return node
 }
 
-const icons = {
-  plus: 'M5 12h14M12 5v14',
-  terminal: 'm7 9 3 3-3 3M13 15h4M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z',
-}
-
-/** @param {keyof typeof icons} name */
-function icon(name) {
+function plus() {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   svg.setAttribute('viewBox', '0 0 24 24')
   svg.setAttribute('aria-hidden', 'true')
   const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-  path.setAttribute('d', icons[name])
+  path.setAttribute('d', 'M5 12h14M12 5v14')
   svg.append(path)
   return svg
 }
 
 let toastTimer = 0
-/** @param {string} project @param {string} app @param {boolean} [failed] */
-function showToast(project, app, failed = false) {
+/** @param {string} project @param {boolean} [failed] */
+function showToast(project, failed = false) {
   const toast = element('toast')
   window.clearTimeout(toastTimer)
-  const message = t(failed ? 'openFailed' : 'opening', { project: '{project}', app })
+  const message = t(failed ? 'openFailed' : 'opening', { project: '{project}', app: 'T3 Code' })
   const [before, after] = message.split('{project}')
   toast.replaceChildren(before ?? '', isolate(project), after ?? '')
   toast.dataset.failed = String(failed)
@@ -125,26 +111,25 @@ function demoChat(from, project, thread) {
 }
 
 const opening = new Set()
-/** @param {HTMLElement} from @param {ProjectView} project @param {'t3' | 'herdr'} place */
-async function openProject(from, project, place) {
+/** @param {HTMLElement} from @param {ProjectView} project */
+async function openProject(from, project) {
   if (data?.demo) return demoChat(from, project)
   if (byLink(project) && !opensHere(project)) return
-  const key = place + '-' + project.id
+  const key = 'new-' + project.id
   if (opening.has(key)) return
   opening.add(key)
   const source = layers.at(-1)
-  const name = place === 't3' ? 'T3 Code' : 'herdr'
-  showToast(project.name, name)
+  showToast(project.name)
   try {
     const response = await fetch('/api/open', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: project.id, target: place }),
+      body: JSON.stringify({ id: project.id }),
     })
     if (response.status === 409) return unavailable(from, project)
     if (!response.ok) throw new Error('Not opened')
     if (source?.modal === dialog && source === layers.at(-1)) dismiss(dialog)
   } catch {
-    showToast(project.name, name, true)
+    showToast(project.name, true)
   } finally {
     opening.delete(key)
   }
@@ -199,13 +184,13 @@ function guard(link, project) {
         const [, environment = '', thread = ''] = target.pathname.split('/')
         parent.postMessage({ type: 'thread', environment: decodeURIComponent(environment), id: decodeURIComponent(thread) }, desktop)
       } else if (opensHere(project)) {
-        return void openProject(link, project, 't3')
+        return void openProject(link, project)
       } else {
         parent.postMessage({ type: 'project', environment: target.searchParams.get('environmentId'), id: target.searchParams.get('projectId') }, desktop)
       }
       if (dialog.open) dismiss(dialog)
     } catch {
-      showToast(project.name, 'T3 Code', true)
+      showToast(project.name, true)
     } finally {
       opening.delete(project.id)
     }
@@ -249,28 +234,34 @@ function phoneLink(project) {
 /** @param {ProjectView} project */
 function rowLink(project) {
   if (data?.demo || offline(project)) return null
-  if (project.opens === 'herdr' && local && !byLink(project)) return null
   const thread = project.threads[0]
   if (project.threads.length === 1 && thread) return threadLink(thread.link, thread.id, app || byLink(project))
   if (byLink(project)) return project.threads.length ? null : draftLink(project.draft)
-  return !project.threads.length && !mac && (!local || phone) && project.opens === 't3' ? phoneLink(project) : null
+  return !project.threads.length && !mac && (!local || phone) ? phoneLink(project) : null
 }
 
-/** @param {ProjectView} project @param {'t3' | 'herdr'} place */
-function quickAction(project, place) {
+/** @param {ProjectView} project */
+function newChat(project) {
   const link = byLink(project) && draftLink(project.draft)
   const button = link ? document.createElement('a') : makeButton()
   button.className = 'quick'
-  button.dataset.key = place + '-' + project.id
-  button.title = place === 't3' ? t('newChat') : t('openHerdr')
+  button.dataset.key = 'new-' + project.id
+  button.title = t('newChat')
   button.setAttribute('aria-label', [button.title, project.name, machineName(project)].filter(Boolean).join(', '))
-  button.append(icon(place === 't3' ? 'plus' : 'terminal'))
+  button.append(plus())
   if (button instanceof HTMLAnchorElement && link) {
     button.href = link
     guard(button, project)
     button.tabIndex = 0
-  } else button.addEventListener('click', () => void openProject(button, project, place))
+  } else button.addEventListener('click', () => void openProject(button, project))
   return button
+}
+
+/** @param {HTMLElement} from @param {ProjectView} project */
+function choose(from, project) {
+  selected = project.id
+  showChats(project)
+  present(dialog, from)
 }
 
 /** @param {ProjectView} project */
@@ -282,7 +273,7 @@ function projectRow(project) {
   row.dataset.key = project.id
   if (data?.canEdit) row.setAttribute('aria-keyshortcuts', 'F2')
   row.dataset.state = project.state ?? 'unknown'
-  const direct = !offline(project) && local && !byLink(project) && !data?.demo && (project.opens === 'herdr' || !project.threads.length)
+  const direct = !offline(project) && local && !byLink(project) && !data?.demo && !project.threads.length
   if (row instanceof HTMLAnchorElement && href) {
     row.href = href
     guard(row, project)
@@ -290,14 +281,12 @@ function projectRow(project) {
   } else if (data?.demo && project.threads.length < 2) {
     row.addEventListener('click', () => demoChat(row, project, only))
   } else if (direct) {
-    row.title = project.opens === 'herdr' ? t('openHerdr') : t('newChat')
-    row.addEventListener('click', () => void openProject(row, project, project.opens))
+    row.title = t('newChat')
+    row.addEventListener('click', () => void openProject(row, project))
   } else {
     row.setAttribute('aria-haspopup', 'dialog')
     row.addEventListener('click', async () => {
-      selected = project.id
-      showChats(project)
-      present(dialog, row)
+      choose(row, project)
       if (!project.machine && offline(project) && await connected(project).catch(() => false)) {
         if (loading) changedDuringRefresh = true
         else void refresh()
@@ -312,8 +301,7 @@ function projectRow(project) {
     count.setAttribute('aria-label', counted('chats', project.threads.length))
     primary.append(count)
   }
-  const issues = [project.t3, project.herdr].filter(source => source?.status === 'stale' || source?.status === 'unavailable')
-  if (issues.length && !project.machine && !offline(project)) {
+  if (['stale', 'unavailable'].includes(project.t3.status) && !project.machine && !offline(project)) {
     const warning = span('warning', '!')
     warning.title = t('incomplete')
     warning.setAttribute('aria-label', warning.title)
@@ -324,10 +312,11 @@ function projectRow(project) {
   item.className = 'item'
   item.append(row)
   if (!offline(project) && (local || data?.demo) && (!byLink(project) || draftLink(project.draft))) {
-    const actions = span('actions', '')
-    if ((project.opens === 't3' || byLink(project)) && project.threads.length) actions.append(quickAction(project, 't3'))
-    if (!byLink(project) && project.opens === 't3' && project.inHerdr && !data?.demo) actions.append(quickAction(project, 'herdr'))
-    if (actions.childElementCount) item.append(actions)
+    if (project.threads.length) {
+      const actions = span('actions', '')
+      actions.append(newChat(project))
+      item.append(actions)
+    }
   }
   return item
 }
@@ -370,11 +359,7 @@ function showChats(project) {
   if (project.t3.status === 'stale' && project.t3.asOf) note(t('stale', { source: 'T3', time: lastSeen(project.t3.asOf) }))
   if (!missing && !offline(project) && project.t3.status === 'unavailable') note(t('unreachable', { source: 'T3 Code' }))
   if (project.t3.status === 'pending') note(t('asking'))
-  if (!offline(project) && !project.threads.length) {
-    if (project.t3.status === 'ok') note(t('noChat'))
-    if (project.inHerdr) note(t(project.herdr?.status === 'ok' ? 'inHerdr' : 'lastHerdr'))
-    if (project.herdr?.status === 'unavailable') note(t('unreachable', { source: 'herdr' }))
-  }
+  if (!offline(project) && !project.threads.length && project.t3.status === 'ok') note(t('noChat'))
   for (const thread of project.threads) {
     const { node: chat, open } = chatElement(project, thread)
     chat.className = 'chat'
@@ -387,7 +372,7 @@ function showChats(project) {
   if (offline(project) || missing) return
   if (byLink(project)) {
     if (draftLink(project.draft)) {
-      const link = quickAction(project, 't3')
+      const link = newChat(project)
       link.className = 'choice'
       link.dataset.key = 'dialog-' + link.dataset.key
       link.append(link.title)
@@ -397,14 +382,11 @@ function showChats(project) {
   } else if (local || data?.demo) {
     const actions = document.createElement('div')
     actions.className = 'choices'
-    for (const place of /** @type {const} */ (['t3', 'herdr'])) {
-      if (place === 'herdr' && (!project.inHerdr || data?.demo)) continue
-      const button = quickAction(project, place)
-      button.className = 'choice'
-      button.dataset.key = 'dialog-' + button.dataset.key
-      button.append(button.title)
-      actions.append(button)
-    }
+    const button = newChat(project)
+    button.className = 'choice'
+    button.dataset.key = 'dialog-' + button.dataset.key
+    button.append(button.title)
+    actions.append(button)
     chats.append(actions)
   } else if (!mac) {
     const link = document.createElement('a')
@@ -413,128 +395,46 @@ function showChats(project) {
     guard(link, project)
     link.tabIndex = 0
     link.dataset.key = 'new-' + project.id
-    link.append(icon('plus'), t('newChat'))
+    link.append(plus(), t('newChat'))
     chats.append(link)
   }
 }
 
-/** @typedef {{name: string, projects: ProjectView[]}} Group */
-
-/** Most urgent first. */
-const lanes = /** @type {const} */ (['needs_input', 'working', 'to_review', 'notConnected', 'quiet'])
-
-/** @param {Group} group */
-function laneOf(group) {
-  for (const lane of lanes) {
-    const matches = group.projects.filter(p => lane === 'notConnected' ? offline(p) : p.state === lane)
-    if (matches.length) return { group, lane, matches }
+/**
+ * The header names the first project with a question. Silence makes no promise: a state can be unknown.
+ * @param {ProjectView[]} waiting
+ */
+function ring(waiting) {
+  const [project] = waiting
+  ringing.hidden = !project
+  if (!project) return ringing.replaceChildren()
+  const thread = project.threads.find(item => item.state === 'needs_input')
+  let { node, open } = thread ? chatElement(project, thread) : { node: null, open: false }
+  if (!node || !open) {
+    const button = makeButton()
+    button.addEventListener('click', () => choose(button, project))
+    node = button
   }
-  return { group, lane: /** @type {const} */ ('quiet'), matches: [] }
-}
-
-/** @param {ReturnType<typeof laneOf>} member */
-function laneRow({ group, lane, matches }) {
-  const row = makeButton()
-  row.className = 'lane-row'
-  row.dataset.key = 'lane-' + group.name
-  if (data?.canEdit) row.setAttribute('aria-keyshortcuts', 'F2')
-  row.dataset.state = lane
-  row.setAttribute('aria-expanded', String(opened === group.name))
-  const latest = group.projects.map(p => p.updatedAt).filter(date => date !== null).sort().at(-1) ?? null
-  row.append(span('dot', ''), nameSpan('name', group.name), timestamp(latest, true))
-  // Projects with the same priority stay in the configured order.
-  if (lane !== 'quiet' && matches[0]) {
-    const detail = nameSpan('detail', matches[0].name)
-    if (matches.length > 1) {
-      const more = span('more', '+' + digits(matches.length - 1))
-      more.dir = 'ltr'
-      if (lane !== 'notConnected') more.setAttribute('aria-hidden', 'true')
-      detail.append(' ', more)
-    }
-    if (lane !== 'notConnected' && group.projects.some(offline)) detail.append(' · ' + t('notConnected'))
-    row.append(detail)
-  }
-  // Keep the full state counts for screen readers.
-  const counts = []
-  for (const [state, key] of /** @type {const} */ ([
-    ['needs_input', 'waitingCount'], ['working', 'workingCount'], ['to_review', 'doneCount'],
-  ])) {
-    const count = group.projects.filter(p => p.state === state).length
-    if (count) counts.push(t(key, { count: digits(count) }))
-  }
-  if (counts.length) row.append(span('hidden', counts.join(document.documentElement.dir === 'rtl' ? '، ' : ', ')))
-  row.addEventListener('click', () => {
-    opened = opened === group.name && narrow.matches ? null : group.name
+  node.className = 'caller'
+  node.dataset.key = 'caller-' + project.id
+  node.append(span('dot', ''), nameSpan('name', project.name), span('hidden', t('needs_input')))
+  if (thread) node.title = thread.title
+  ringing.replaceChildren(node)
+  if (waiting.length === 1) return
+  const more = makeButton()
+  more.className = 'more'
+  more.dataset.key = 'more'
+  more.textContent = '+' + digits(waiting.length - 1)
+  more.title = t(needsOnly ? 'showAll' : 'filter')
+  more.setAttribute('aria-label', more.title)
+  more.setAttribute('aria-pressed', String(needsOnly))
+  more.addEventListener('click', () => {
+    needsOnly = !needsOnly
+    search.value = ''
+    temporary.clear()
     render()
   })
-  return row
-}
-
-/** @param {Group} group */
-function groupDetail(group) {
-  const detail = document.createElement('div')
-  detail.className = 'detail-pane'
-  const column = document.createElement('section')
-  const heading = document.createElement('h2')
-  heading.textContent = t('projects')
-  column.append(heading, ...group.projects.map(projectRow))
-  const chats = document.createElement('section')
-  const title = document.createElement('h2')
-  title.textContent = t('openChats')
-  chats.append(title)
-  for (const project of group.projects) {
-    if (!project.threads.length) continue
-    const name = document.createElement('h3')
-    name.append(isolate(project.name))
-    if (machineName(project)) name.append(nameSpan('machine', machineName(project)))
-    name.title = name.textContent ?? ''
-    chats.append(name)
-    for (const thread of project.threads) {
-      const { node: line } = chatElement(project, thread)
-      line.className = 'chat-line'
-      line.dataset.key = 'line-' + project.id + '-' + thread.id
-      line.dataset.state = offline(project) ? 'unknown' : thread.state ?? 'unknown'
-      const label = nameSpan('title', thread.title)
-      line.append(span('dot', ''), label, span('hidden', stateName(thread.state)))
-      chats.append(line)
-    }
-  }
-  if (chats.childElementCount === 1) chats.append(span('vacant', t('noChats')))
-  // On a phone the project already opens the chat. A second list below only confuses.
-  detail.append(column, ...(narrow.matches ? [] : [chats]))
-  return detail
-}
-
-/** @param {Group[]} all */
-function waitingView(all) {
-  const grouped = all.map(laneOf)
-  if (!all.some(group => group.name === opened)) opened = null
-  if (!opened && !narrow.matches) {
-    opened = lanes.flatMap(state => grouped.filter(member => member.lane === state))[0]?.group.name ?? null
-  }
-  const chosen = all.find(group => group.name === opened)
-  const list = document.createElement('nav')
-  list.setAttribute('aria-label', t('waiting'))
-  for (const state of lanes) {
-    const members = grouped.filter(member => member.lane === state)
-    if (!members.length && state !== 'needs_input') continue
-    const lane = document.createElement('section')
-    lane.className = 'lane'
-    const heading = document.createElement('h2')
-    heading.dataset.state = state
-    // Quiet is the catch-all for groups, including groups with no projects.
-    const count = state === 'quiet' ? members.length : members.reduce((sum, member) => sum + member.matches.length, 0)
-    const incomplete = !members.length && all.some(group => group.projects.some(p => p.state === null))
-    heading.append((state === 'notConnected' ? t(state) : stateName(state)) + ' ', span('amount', incomplete ? '?' : digits(count)))
-    lane.append(heading)
-    if (!members.length) lane.append(span('vacant', t(incomplete ? 'unknownStatus' : 'answered')))
-    for (const member of members) {
-      lane.append(laneRow(member))
-      if (narrow.matches && member.group === chosen) lane.append(groupDetail(member.group))
-    }
-    list.append(lane)
-  }
-  return chosen && !narrow.matches ? [list, groupDetail(chosen)] : [list]
+  ringing.append(more)
 }
 
 /** @param {string} name @param {ProjectView[]} projects @param {boolean} filtered */
@@ -553,9 +453,10 @@ function groupSection(name, projects, filtered) {
   summary.append(title, amount, span('hidden', counted('projects', projects.length)))
   const waiting = projects.filter(project => project.state === 'needs_input').length
   if (waiting) {
-    const status = span('state', counted('need', waiting))
-    status.dataset.state = 'needs_input'
-    status.prepend(span('dot', ''))
+    const status = span('ring', digits(waiting))
+    status.title = counted('need', waiting)
+    status.setAttribute('aria-label', status.title)
+    status.setAttribute('role', 'img')
     summary.append(status)
   }
   section.append(summary)
@@ -582,18 +483,11 @@ function showNotice(projects) {
   const localProjects = projects.filter(project => !project.machine && !offline(project))
   const notFound = localProjects.some(p => p.t3.problem === 'missing')
   if (notFound) notes.push(t('missing'))
-  for (const key of /** @type {const} */ (['t3', 'herdr'])) {
-    const sources = localProjects.map(p => p[key]).filter(source => source !== null)
-    const old = sources.filter(s => s.status === 'stale' && s.asOf).map(s => s.asOf ?? '').sort()[0]
-    const missing = sources.filter(s => s.status === 'unavailable').length
-    const name = key === 't3' ? 'T3' : 'herdr'
-    if (old) notes.push(t('stale', { source: name, time: lastSeen(old) }))
-    if (missing && !(key === 't3' && notFound)) {
-      const source = key === 't3' ? 'T3 Code' : name
-      notes.push(t(missing === sources.length ? 'down' : 'partial', { source }))
-    }
-  }
-  if (!notes.length && data?.refreshing && projects.some(p => p.t3.status === 'pending' || p.herdr?.status === 'pending')) {
+  const old = localProjects.filter(p => p.t3.status === 'stale' && p.t3.asOf).map(p => p.t3.asOf ?? '').sort()[0]
+  const unavailable = localProjects.filter(p => p.t3.status === 'unavailable').length
+  if (old) notes.push(t('stale', { source: 'T3', time: lastSeen(old) }))
+  if (unavailable && !notFound) notes.push(t(unavailable === localProjects.length ? 'down' : 'partial', { source: 'T3 Code' }))
+  if (!notes.length && data?.refreshing && projects.some(p => p.t3.status === 'pending')) {
     notes.push(t('updating'))
   }
   const text = notes.join(' · ')
@@ -606,7 +500,8 @@ function restoreFocus(key) {
   if (target instanceof HTMLElement) {
     target.focus({ preventScroll: true })
     if (target.closest('#name-list')) target.scrollIntoView({ block: 'nearest' })
-  } else search.focus({ preventScroll: true })
+  } else if (key.startsWith('caller-')) restoreFocus(key.slice(7)) // Answered: the project itself is still in the list.
+  else search.focus({ preventScroll: true })
 }
 
 /** @param {string} text */
@@ -627,8 +522,7 @@ function render() {
     element('project').textContent = ''
     groups.replaceChildren()
     element('total').textContent = ''
-    element('needed').textContent = t('noData')
-    filter.disabled = true
+    ringing.hidden = true
     element('empty').hidden = false
     element('setup').hidden = true
     restore.hidden = true
@@ -637,34 +531,25 @@ function render() {
     reset.textContent = t('retry')
     return
   }
-  const required = projects.filter(project => project.state === 'needs_input').length
+  const waiting = projects.filter(project => project.state === 'needs_input')
+  const required = waiting.length
+  // The last answer can arrive while only waiting projects are shown.
+  if (required < 2) needsOnly = false
+  ring(waiting)
   const query = searchText(search.value.trim())
   const matches = !query ? data.groups : data.groups.map(group => {
     if (searchText(group.name).includes(query)) return group
     return { name: group.name, projects: group.projects.filter(p =>
       searchText(p.name).includes(query) || searchText(machineName(p)).includes(query)) }
   })
-  const results = query && data.machines ? matches.flatMap(group => group.projects) : projects
-  const needed = results === projects ? required : results.filter(p => p.state === 'needs_input').length
-  // The search shows matches from all groups, whichever view is chosen.
-  const waiting = view === 'waiting' && !query
-  const filtered = !waiting && (needsOnly || !!query)
-  filter.hidden = view === 'waiting'
-  groups.className = waiting ? 'waiting' : 'all'
-  for (const name of /** @type {const} */ (['waiting', 'all'])) element('view-' + name).setAttribute('aria-pressed', String(view === name))
+  const filtered = needsOnly || !!query
   element('total').textContent = counted('projects', projects.length)
   element('badge').hidden = !data.demo
   document.title = required ? '(' + digits(required) + ') ' + product : product
   if (embedded) parent.postMessage({ type: 'waiting', count: disconnected ? 0 : required }, desktop)
-  const unknown = results.length > 0 && (results.every(project => project.state === null) || (!needed && results.some(offline)))
-  element('needed').textContent = unknown ? t('unknownStatus') : counted('need', needed)
-  filter.disabled = unknown && !needsOnly
-  filter.dataset.active = String(needed > 0)
-  filter.setAttribute('aria-pressed', String(needsOnly))
-  filter.title = t(needsOnly ? 'showAll' : 'filter')
-  const sections = waiting && projects.length ? waitingView(data.groups) : []
-  if (!waiting) for (const group of matches) {
-    const visible = group.projects.filter(p => !needsOnly || view === 'waiting' || p.state === 'needs_input')
+  const sections = []
+  for (const group of matches) {
+    const visible = group.projects.filter(p => !needsOnly || p.state === 'needs_input')
     if (visible.length || !filtered) sections.push(groupSection(group.name, visible, filtered))
   }
   groups.replaceChildren(...sections)
@@ -681,18 +566,10 @@ function render() {
     if (project) showChats(project)
     else dismiss(dialog)
   }
-  if (key) restoreFocus(key)
+  // In T3 Code the person may already type in the chat next to this list.
+  if (key && (!embedded || document.hasFocus())) restoreFocus(key)
 }
 
-for (const name of /** @type {const} */ (['waiting', 'all'])) {
-  element('view-' + name).addEventListener('click', () => {
-    view = name
-    search.value = ''
-    try { localStorage.setItem(viewKey, name) } catch { /* Only until the next load. */ }
-    render()
-  })
-}
-narrow.addEventListener('change', () => render())
 const settingsButton = element('settings-button')
 settingsButton.addEventListener('click', () => present(settings, settingsButton))
 const names = setupNames({ element, product, present, dismiss, changed })
@@ -702,7 +579,6 @@ for (const button of [element('manage'), restore]) {
   })
 }
 search.addEventListener('input', () => { temporary.clear(); if (data) render() })
-filter.addEventListener('click', () => { needsOnly = !needsOnly; temporary.clear(); render() })
 reset.addEventListener('click', () => {
   if (!data) return void refresh()
   search.value = ''
@@ -716,12 +592,9 @@ reset.addEventListener('click', () => {
  * @param {string} key @param {HTMLElement} from
  */
 function navigationTarget(key, from) {
-  const headings = 'summary, .lane-row'
-  if (/^[1-9]$/.test(key)) return groups.querySelectorAll(headings)[Number(key) - 1]
+  if (/^[1-9]$/.test(key)) return groups.querySelectorAll('summary')[Number(key) - 1]
   if (key !== 'ArrowDown' && key !== 'ArrowUp') return
-  const rows = Array.from(groups.querySelectorAll(
-    headings + ', details[open] .row, .detail-pane .row, button.chat-line, a.chat-line',
-  ))
+  const rows = Array.from(groups.querySelectorAll('summary, details[open] .row'))
   const current = from.closest('.item')?.querySelector('.row') ?? from
   const index = rows.indexOf(current)
   if (index < 0) return key === 'ArrowDown' ? rows[0] : rows.at(-1)
@@ -745,7 +618,7 @@ document.addEventListener('keydown', event => {
     const key = from.dataset.key
     for (const group of data.groups) {
       const project = group.projects.find(item => item.id === key)
-      if (project || key === 'lane-' + group.name || key === 'group-' + group.name) {
+      if (project || key === 'group-' + group.name) {
         void names.open(from, data.demo, { revision: data.editRevision, group: group.name, project: project?.id })
         break
       }
@@ -841,16 +714,13 @@ function changed(before, after, group) {
   const query = searchText(search.value.trim())
   if (query && searchText(before).includes(query) && !searchText(after).includes(query)) search.value = after
   if (group && before !== after) {
-    if (opened === before) opened = after
     if (temporary.delete(before)) temporary.add(after)
     if (collapsed.delete(before)) {
       collapsed.add(after)
       try { localStorage.setItem(storageKey, JSON.stringify([...collapsed])) } catch { /* Only in this tab. */ }
     }
     for (const { from } of layers) {
-      for (const prefix of ['lane-', 'group-']) {
-        if (from.dataset.key === prefix + before) from.dataset.key = prefix + after
-      }
+      if (from.dataset.key === 'group-' + before) from.dataset.key = 'group-' + after
     }
   }
   if (loading) {

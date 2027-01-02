@@ -1,5 +1,4 @@
 import { catalog, type Settings } from '../src/config.ts'
-import type { Workspace } from '../src/herdr.ts'
 import { createOverview } from '../src/overview.ts'
 import { parseThreads } from '../src/threads.ts'
 
@@ -14,8 +13,8 @@ const samples = [
 ] as const
 
 export function example() {
-  const settings: Settings = { port: 0, herdr: true, groups: samples.map(([name, ...labels], index) => ({
-    name, session: 'sample-' + index,
+  const settings: Settings = { port: 0, groups: samples.map(([name, ...labels], index) => ({
+    name,
     projects: labels.map((label, offset) => ({ name: label, path: `/sample/p${index * 9 + offset}`, t3: `t3-p${index * 9 + offset}` })),
   })) }
   const clock = Date.now()
@@ -43,13 +42,6 @@ export function example() {
           link: hostile ? 'javascript:alert(1)' : 'https://app.t3.codes/threads/sample/' + id,
           updatedAt: new Date(clock - minutes * 60_000).toISOString(),
         }
-      }))
-    },
-    async readSession(name): Promise<Workspace[]> {
-      const group = Number(name.split('-')[1])
-      return Array.from({ length: 9 }, (_, i) => ({
-        id: 'w' + i, label: null, paths: [`/sample/p${group * 9 + i}`],
-        state: [3, 9, 20, 30, 40].includes(group * 9 + i) ? 'to_review' : 'quiet',
       }))
     },
   }, () => now)

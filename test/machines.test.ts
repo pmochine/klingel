@@ -14,8 +14,8 @@ import { cli, home } from './helpers.ts'
 const machines = [{ name: 'North', host: 'winter' }, { name: 'South', host: 'summer' }]
 const path = '/sample/art/print'
 const settings: Settings = {
-  machines, herdr: true, groups: [
-    { name: 'Paper', session: 'art', open: 'herdr', projects: [
+  machines, groups: [
+    { name: 'Paper', projects: [
       { name: 'Print', path }, { name: 'Print', path, machine: 'North' },
       { name: 'Print', path, machine: 'South' }, { name: 'Alias', path: path + '/', machine: 'South' },
     ] },
@@ -40,9 +40,7 @@ test('Matching paths on different machines have distinct IDs, edit targets and v
   const groups = catalog(settings)
   const [local, north, south] = groups[0]!.projects
   assert.equal(groups[0]!.projects.length, 3)
-  assert.equal(local?.session, 'art')
-  assert.equal(north?.session, undefined)
-  assert.equal(south?.opens, 't3')
+  assert.deepEqual([local, north, south].map(item => item?.machine?.name), [undefined, 'North', 'South'])
   assert.equal(projectPath('~/code/a/', 'North'), '~/code/a')
   const overview = createOverview(groups)
   const rows = collect(groups, overview.snapshot())

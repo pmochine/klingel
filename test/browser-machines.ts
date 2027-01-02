@@ -33,7 +33,7 @@ export async function machineExample() {
       link: 'https://app.t3.codes/threads/' + env + '/' + id, updatedAt: new Date(now - 300_000).toISOString(),
     })))
   }
-  const sources = { readThreads: async (path: string) => list(path, 'here'), readSession: async () => [] }
+  const sources = { readThreads: async (path: string) => list(path, 'here') }
   const remote = createRemotes(async (host, paths) => {
     if (host === 'gray' || (outage && host === 'blue')) throw new Error('offline')
     return new Map(paths.map(path => [path, list(path, host)]))
@@ -54,7 +54,6 @@ export async function checkMachines(page: Page, origin: string, mobile: boolean,
   const opens: string[] = []
   page.on('request', request => { if (request.url().endsWith('/api/open')) opens.push(request.url()) })
   await page.goto(origin)
-  await page.locator('#view-all').click()
   const rows = page.locator('.row')
   const shop = rows.filter({ hasText: 'Catalog' })
   await shop.first().waitFor()
@@ -80,10 +79,13 @@ export async function checkMachines(page: Page, origin: string, mobile: boolean,
   const search = page.locator('#search')
   await search.fill('NORTH')
   assert.equal(await rows.count(), 3)
-  assert.equal(await page.locator('#needed').textContent(), '2 need you')
-  await page.locator('#attention').click()
-  assert.equal(await rows.count(), 2)
-  await page.locator('#attention').click()
+  // The count in the header covers every machine. Its filter leaves the search.
+  await page.locator('.more').click()
+  assert.equal(await search.inputValue(), '')
+  const all = Number((await page.locator('.more').innerText()).slice(1)) + 1
+  assert.equal(await rows.count(), all)
+  await page.locator('.more').click()
+  await search.fill('NORTH')
   await rows.filter({ hasText: 'Gifts' }).click()
   assert.equal(await chooser.locator('a.chat').count(), 2)
   assert.equal(await chooser.locator('.choice').getAttribute('href'), 't3code://new/draft?environmentId=white&projectId=project')

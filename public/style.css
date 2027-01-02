@@ -10,8 +10,7 @@
   --control: #f4f4f5;
   --ring: oklch(.546 .245 262.9);
   --needs: #b83a3a;
-  --working: #b0502f;
-  --done: #2f7a3d;
+  --working: #2563eb;
   --failed: #b91c1c;
   --touch: 32px;
   --gutter: clamp(.75rem, 3vw, 3rem);
@@ -33,21 +32,18 @@
   --control: #0a0a0a;
   --ring: oklch(.571 .21 264);
   --needs: #f2545b;
-  --working: #d97757;
-  --done: #62b371;
+  --working: #6ba3ff;
   --failed: #f87171;
 }
 /* A shared set of state colors keeps the dots familiar on tinted paper. */
 :root[data-palette]:not([data-palette=original]) {
   --needs: #963237;
-  --working: #873e1e;
-  --done: #206039;
+  --working: #1e4f9c;
   --failed: #a1202d;
 }
 :root[data-palette]:not([data-palette=original])[data-scheme=dark] {
   --needs: #ff9097;
-  --working: #ffae83;
-  --done: #88d9a1;
+  --working: #a3c8ff;
   --failed: #ff9097;
 }
 :root[data-palette=door] {
@@ -139,7 +135,7 @@ body {
   margin: 0 auto;
   max-width: 82rem;
   font-size: .875rem;
-  padding: calc(1rem + env(safe-area-inset-top)) max(var(--gutter), env(safe-area-inset-right))
+  padding: .5rem max(var(--gutter), env(safe-area-inset-right))
     calc(3rem + env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left));
 }
 button, input, select, a { color: inherit; font: inherit }
@@ -151,17 +147,31 @@ button, summary, .row, .chat, .choice { min-height: var(--touch) }
 h1, h2, p { margin: 0; font-size: .875rem }
 p { text-wrap: pretty }
 svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none }
-header, .brand, #attention, .search, .heading, summary, .primary, .state, .actions, .choice {
+header, .brand, #ringing, .caller, .search, .heading, summary, .primary, .state, .actions, .choice {
   display: flex;
   align-items: center;
 }
-header { gap: .5rem; padding: 0 .625rem }
+/* Names, search and questions stay in reach in a long list. */
+html { scroll-padding-top: 6rem }
+header {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  gap: .5rem;
+  padding: calc(.5rem + env(safe-area-inset-top)) .625rem .5rem;
+  background: var(--paper);
+}
 .brand { gap: .625rem; margin-inline-end: auto }
 .brand img { border-radius: .375rem; border: 1px solid var(--line) }
 h1 { font-weight: 600 }
+#ringing { min-width: 0; gap: .125rem; color: var(--needs) }
+.caller { min-width: 0; gap: .5rem; min-height: var(--touch); padding: 0 .625rem; border-radius: .5rem }
+.caller .dot { background: currentColor; color: inherit }
+.more { flex: none; min-width: var(--touch); padding: 0 .375rem; border-radius: .5rem; text-align: center; font-size: .8125rem; font-weight: 500 }
+.more[aria-pressed=true] { background: var(--selected, var(--hover)) }
 #total, .amount, .vacant, time, .count, #notice, #empty { color: var(--muted) }
 #total, #notice { font-size: .75rem }
-#attention, .search, #reset, #manage-empty {
+.search, #reset, #manage-empty {
   border: 1px solid var(--line);
   border-radius: .5rem;
   background: var(--control);
@@ -169,11 +179,6 @@ h1 { font-weight: 600 }
   gap: .5rem;
   min-height: var(--touch);
 }
-#attention, #reset { color: var(--muted); font-size: .8125rem; font-weight: 500; white-space: nowrap }
-#attention[data-active=true] { color: var(--needs) }
-#attention[aria-pressed=true] { background: var(--hover); color: var(--ink) }
-#attention svg, .search svg { width: 1rem; height: 1rem }
-#attention:disabled { cursor: default }
 .search { width: 16rem; color: var(--muted) }
 .search input {
   min-width: 0;
@@ -209,7 +214,7 @@ input:not(:placeholder-shown) + kbd { display: none }
   grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: start;
   gap: 1.5rem;
-  margin-top: 1.25rem;
+  margin-top: .75rem;
 }
 details { min-width: 0 }
 summary { list-style: none; gap: .5rem; border-radius: .5rem; padding: 0 .625rem; color: var(--muted) }
@@ -226,9 +231,20 @@ summary::after {
 }
 [dir=rtl] details:not([open]) summary::after { transform: rotate(135deg) }
 details[open] summary::after { transform: translateY(-1px) rotate(45deg) }
-details[open] summary .state { display: none }
-summary .state { color: var(--needs) }
 h2 { font-weight: 500; overflow-wrap: anywhere }
+summary h2 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.ring {
+  flex: none;
+  min-width: 1.0625rem;
+  padding: 0 .25rem;
+  border-radius: .5625rem;
+  background: var(--needs);
+  color: var(--surface);
+  font-size: .6875rem;
+  font-weight: 600;
+  line-height: 1.0625rem;
+  text-align: center;
+}
 .amount { font-size: .75rem }
 .vacant { display: block; padding: .375rem .625rem; font-size: .8125rem }
 .item { position: relative }
@@ -243,15 +259,14 @@ h2 { font-weight: 500; overflow-wrap: anywhere }
 }
 .primary { min-width: 0; gap: .625rem }
 .identity, .machine-label { display: flex; flex-wrap: wrap; align-items: baseline; min-width: 0; column-gap: .5rem; line-height: 1.3 }
-.machine-label, .name-row .machine, .detail-pane .machine { color: var(--muted); font: 400 .71875rem/1.35 system-ui, sans-serif }
+.machine-label, .name-row .machine { color: var(--muted); font: 400 .71875rem/1.35 system-ui, sans-serif }
 .machine-label { flex-wrap: nowrap; column-gap: .25rem; white-space: nowrap; overflow: hidden }
 .machine, .machine-issue { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 .machine-issue { flex-shrink: 0; max-width: 72% }
-.detail-pane h3:has(.machine) { display: flex; align-items: baseline; gap: .5rem }
-.name-row .machine, .detail-pane h3 .machine { max-width: 44% }
+.name-row .machine { max-width: 44% }
 #environment-hint { margin: 1.5rem .625rem 0; color: var(--muted); text-align: center; font-size: .75rem }
 .name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.row .name, .chat-line, .detail-pane h3 { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .9em }
+.row .name, .caller .name { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .9em }
 .count { font-size: .6875rem; border: 1px solid var(--line); border-radius: .25rem; min-width: 1.125rem; text-align: center }
 time, .state { font-size: .75rem; white-space: nowrap }
 time:empty { display: none }
@@ -260,54 +275,24 @@ time:empty { display: none }
 .dot { width: .5rem; height: .5rem; border-radius: 50%; border: 1.5px solid currentColor; color: color-mix(in srgb, var(--muted) 60%, transparent); flex: none }
 [data-state=needs_input] > .dot, [data-state=needs_input] > .primary > .dot { color: var(--needs); background: currentColor }
 [data-state=working] > .dot, [data-state=working] > .primary > .dot { color: var(--working); background: currentColor }
-[data-state=to_review] > .dot, [data-state=to_review] > .primary > .dot { color: var(--done); background: currentColor }
 [data-state=needs_input] .state { color: var(--needs) }
 [data-state=working] .state { color: var(--working) }
-[data-state=to_review] .state { color: var(--done) }
 [data-state=unknown] .state { color: var(--muted) }
 [data-state=quiet] .name, [data-state=unknown] .name { font-weight: 400; color: color-mix(in srgb, var(--ink) 75%, transparent) }
-/* "Quiet" is not shown. Screen readers still hear the word. */
-[data-state=quiet] .state, .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+/* The dot already says it. Screen readers still hear the word. */
+[data-state=quiet] .state, .row[data-state=working] .state, .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 .actions { position: absolute; inset-block: 0; inset-inline-end: .25rem; gap: .125rem; opacity: 0; pointer-events: none }
 .quick { display: grid; place-items: center; width: 1.75rem; min-height: 1.75rem; border-radius: .375rem; color: var(--muted) }
 .quick svg, .choice svg { width: 1rem; height: 1rem; stroke-width: 1.75 }
 .item:focus-within .actions { opacity: 1; pointer-events: auto }
 .item:focus-within:has(.actions) :is(.row time, .row .state) { visibility: hidden }
-#views { display: flex; border: 1px solid var(--line); border-radius: .5rem; background: var(--control) }
-#views button { min-width: var(--touch); text-align: center; padding: 0 .75rem; border-radius: .5rem; color: var(--muted); font-size: .8125rem; font-weight: 500; white-space: nowrap }
-#views button[aria-pressed=true] { background: var(--selected, var(--hover)); color: var(--ink) }
-#groups.waiting { grid-template-columns: 15rem minmax(0, 1fr); gap: 0 }
-.waiting nav { border-inline-end: 1px solid var(--line); padding-inline-end: .75rem }
-.lane { border-top: 1px solid var(--line); padding: .5rem 0 }
-.lane:first-child { border-top: 0; padding-top: 0 }
-.lane h2 { font-size: .75rem; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; padding: .375rem .625rem; color: var(--muted) }
-.lane h2[data-state=needs_input] { color: var(--needs) }
-.lane h2[data-state=working] { color: var(--working) }
-.lane h2[data-state=to_review] { color: var(--done) }
-.lane h2 .amount { color: inherit; opacity: .7; font-weight: 400 }
-:root:not([data-palette=original]) .lane h2 .amount { opacity: 1 }
-.lane-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: .625rem; width: 100%; padding: .3125rem .625rem; border-radius: .5rem }
-.lane-row[data-state=quiet] .name { font-weight: 400; color: color-mix(in srgb, var(--ink) 75%, transparent) }
-.lane-row[data-state=needs_input] .name { color: var(--needs) }
-.lane-row[data-state=working] .name { color: var(--working) }
-.lane-row[data-state=to_review] .name { color: var(--done) }
-.lane-row[aria-expanded=true] { background: var(--selected, var(--hover)) }
-.detail { grid-column: 2 / -1; display: flex; gap: .375rem; min-width: 0; white-space: nowrap; font-size: .75rem; color: var(--muted) }
-.detail-pane { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 1rem; align-items: start; padding-inline-start: .75rem }
-.detail-pane h2 { color: var(--muted); font-size: .75rem; padding: 0 .625rem .375rem }
-.detail-pane h3 { margin: 0; padding: .625rem .625rem .125rem; font-weight: 600; color: var(--muted) }
-.detail-pane h3, summary h2 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 /* Truncate at the end of the name even when it runs against the page direction. */
-:is(.name, .detail, .chat-line .title, .detail-pane h3, summary h2) > bdi {
+:is(.name, summary h2) > bdi {
   display: block;
   text-align: match-parent;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.detail-pane h2 + h3 { padding-top: 0 }
-.chat-line { display: flex; align-items: center; gap: .625rem; min-height: var(--touch); max-width: 100%; padding-inline: 1.25rem .625rem; border-radius: .5rem; position: relative }
-.chat-line .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.chat-line[data-state=quiet] .title { color: color-mix(in srgb, var(--ink) 75%, transparent) }
 #empty { text-align: center; padding: 2.5rem 0 }
 #reset, #manage-empty { margin-top: 1rem }
 #manage-empty { color: var(--ink) }
@@ -443,8 +428,8 @@ footer { margin-top: 3rem; text-align: center; font-size: .6875rem; color: var(-
 @media (hover: hover) {
   .name-row:hover { background: var(--hover) }
   #settings-button:hover { color: var(--ink); background: var(--hover) }
-  .item:hover .row, .lane-row:hover, .chat-line[href]:hover, .chat[href]:hover, summary:hover, .close:hover, .choice:hover, .quick:hover, #attention:enabled:hover, #reset:hover { background: var(--hover) }
-  summary:hover, .choice:hover, .quick:hover, #attention:enabled:hover { color: var(--ink) }
+  .item:hover .row, .caller:hover, .more:hover, .chat[href]:hover, summary:hover, .close:hover, .choice:hover, .quick:hover, #reset:hover { background: var(--hover) }
+  summary:hover, .choice:hover, .quick:hover { color: var(--ink) }
   .item:hover .actions { opacity: 1; pointer-events: auto }
   .item:hover:has(.actions) :is(.row time, .row .state) { visibility: hidden }
 }
@@ -475,21 +460,13 @@ footer { margin-top: 3rem; text-align: center; font-size: .6875rem; color: var(-
 @media (max-width: 64rem) { #groups { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
 @media (max-width: 44rem) {
   body { font-size: .9375rem }
-  header { flex-wrap: wrap; padding: 0 .25rem; container-type: inline-size }
-  :root:not(:lang(en)) .brand { gap: .5rem }
-  :root:not(:lang(en)) #views button { padding-inline: .375rem }
-  /* Tighten only the demo header when the system font needs more room. */
-  @container (width < 44ex) {
-    .brand:has(#badge:not([hidden])) { gap: .375rem }
-    .brand:has(#badge:not([hidden])) + #views button { padding-inline: .25rem }
-  }
+  header { flex-wrap: wrap; padding-inline: .25rem }
+  #ringing { flex: 1; justify-content: flex-end }
+  .brand:has(+ #ringing:not([hidden])) { margin: 0 }
   h1 { font-size: 1.0625rem }
   h2, .search input, #settings select { font-size: 1rem }
   .search { order: 3; width: 100% }
-  #groups { grid-template-columns: minmax(0, 1fr); gap: .75rem; margin-top: .75rem }
-  #groups.waiting { grid-template-columns: minmax(0, 1fr) }
-  .waiting nav { border: 0; padding: 0 }
-  .detail-pane { grid-template-columns: minmax(0, 1fr); gap: .75rem; padding: .5rem 0 .75rem; padding-inline-start: .75rem }
+  #groups { grid-template-columns: minmax(0, 1fr); gap: .75rem; margin-top: .25rem }
   #total, kbd { display: none }
 }
 
@@ -498,12 +475,15 @@ html.embedded { --paper: #fff; --gutter: .625rem }
 html.embedded[data-scheme=dark] { --paper: #000 }
 .embedded body { padding-top: 0; font-size: .8125rem }
 .embedded .search input { font-size: .875rem }
-.embedded .brand { order: 4; margin: 0 }
-.embedded .search { flex: 1 1 75%; width: auto; min-width: 0 }
 .embedded .brand :is(img, h1) { display: none }
-.embedded #views button { padding-inline: .5rem }
-.embedded #attention { margin-inline-start: auto; padding-inline: .375rem; gap: .25rem }
-.embedded header { gap: .375rem }
+/* The name replaces the total. The list below never moves. */
+.embedded #total { display: block; margin-inline: .375rem auto }
+.embedded .brand { flex: 1; order: 2 }
+.embedded .brand:has(+ #ringing:not([hidden])) { flex: none }
+.embedded .brand:has(+ #ringing:not([hidden])) #total { display: none }
+.embedded #ringing { order: 1; justify-content: flex-start }
+.embedded header { gap: .375rem; padding-block: 0 .375rem }
+.embedded .caller { padding-inline: .375rem }
+.embedded .caller .name { font: inherit; font-weight: 500 }
 .embedded .row .name { font: inherit }
 .embedded footer { display: none }
-.embedded .detail-pane { padding-inline-start: .25rem }

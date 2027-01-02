@@ -1,7 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:net'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { homedir } from 'node:os'
 import { configPath } from '../src/meta.ts'
@@ -67,26 +66,11 @@ test('Without a configuration the page gets an instruction, and init needs no re
   assert.equal(broken.groups[0].projects[0].name, 'shop')
 })
 
-test('From stand-in t3 and herdr commands to the HTTP answer', async t => {
+test('From a stand-in t3 command to the HTTP answer', async t => {
   const { folder, env, stub } = home(t)
-  const socket = join(folder, '.config/herdr/sessions/k/herdr.sock')
-  mkdirSync(dirname(socket), { recursive: true })
-  const listener = createServer(connection => connection.end())
-  await new Promise<void>((resolve, reject) => listener.once('error', reject).listen(socket, resolve))
-  t.after(() => listener.close())
   const path = join(folder, 'Blue & Grey')
   mkdirSync(path)
-  configure(folder, { herdr: true, groups: [{ name: 'Business', session: 'k', projects: [{ name: 'kite', path }] }] })
-  stub('herdr', `
-    if (process.env.HERDR_SOCKET_PATH !== ${JSON.stringify(socket)}) process.exit(1)
-    if (process.argv.slice(2).join(' ') === 'workspace focus w1') process.exit(0)
-    const result = {
-      'workspace list': { workspaces: [{ workspace_id: 'w1', label: 'Sample', agent_status: 'working' }] },
-      'pane list': { panes: [{ workspace_id: 'w1', cwd: ${JSON.stringify(path)}, agent_status: 'working' }] },
-    }[process.argv.slice(2).join(' ')]
-    if (!result) process.exit(1)
-    console.log(JSON.stringify({ result }))
-  `)
+  configure(folder, { groups: [{ name: 'Business', projects: [{ name: 'kite', path }] }] })
   stub('t3', `
     const args = ['thread', 'list', '--project', ${JSON.stringify(path)}, '--json']
     if (JSON.stringify(process.argv.slice(2)) !== JSON.stringify(args)) process.exit(1)
@@ -100,15 +84,8 @@ test('From stand-in t3 and herdr commands to the HTTP answer', async t => {
   const { data, text } = await settled(origin)
   const project = data.groups[0].projects[0]
   assert.equal(project.state, 'needs_input')
-  assert.equal(project.inHerdr, true)
   assert.equal(project.threads[0].link, 'https://app.t3.codes/threads/sample/wave')
   assert.doesNotMatch(text, /Blue|Grey/)
-
-  const marker = join(folder, 'unneeded-read')
-  stub('t3', `require('node:fs').writeFileSync(${JSON.stringify(marker)}, '')`)
-  const result = await cli(env, ['open', 'kite', '--herdr'])
-  assert.equal(result.code, 0, result.stderr)
-  assert.equal(existsSync(marker), false)
 })
 
 test('The T3 0.1.18 no-match message can name a different spelling of the same folder', async t => {

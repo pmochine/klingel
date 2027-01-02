@@ -37,7 +37,7 @@ test('A disk disappears between polls. Neither the page nor CLI can open, even w
   renameSync(disk, disk + ' unplugged')
   const post = () => fetch(origin + '/api/open', {
     method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ id: before.id, target: 't3' }),
+    body: JSON.stringify({ id: before.id }),
   })
   assert.equal(await check(), false)
   assert.ok([403, 409].includes((await post()).status))
@@ -48,11 +48,9 @@ test('A disk disappears between polls. Neither the page nor CLI can open, even w
   assert.equal(offline.draft, null)
   assert.deepEqual(offline.threads, before.threads)
   assert.match((await cli(env, ['list'])).stdout, /not connected/)
-  for (const flags of [[], ['--herdr']]) {
-    const result = await cli(env, ['open', 'Discounts', ...flags])
-    assert.equal(result.code, 1)
-    assert.match(result.stderr, /Reconnect the drive/)
-  }
+  const result = await cli(env, ['open', 'Discounts'])
+  assert.equal(result.code, 1)
+  assert.match(result.stderr, /Reconnect the drive/)
   assert.equal((await cli(env, ['rename', 'Discounts', 'Offers'])).code, 0)
   const renamed = (await settled(origin)).data.groups[0].projects[0]
   assert.equal(renamed.name, 'Offers')
@@ -78,7 +76,6 @@ test('A slow drive leaves other drives responsive. A reconnected drive recovers 
   const reads: string[] = []
   const overview = createOverview(catalog({ groups: [{ name: 'Art', projects }] }), {
     async readThreads(path) { reads.push(path); return parseThreads([thread]) },
-    async readSession() { return [] },
     async available(path) {
       if (wait && path.includes('/One/')) { await gate; return false }
       return true
@@ -117,7 +114,6 @@ test('A sleeping mount with a hundred entries takes one probe and cannot starve 
   const reads: string[] = []
   const overview = createOverview(catalog({ groups: [{ name: 'Design', projects }] }), {
     async readThreads(path) { reads.push(path); return parseThreads([thread]) },
-    async readSession() { return [] },
     async available(path) {
       probes.push(path)
       if (path.startsWith('/Volumes/Gold')) { await gate; return false }

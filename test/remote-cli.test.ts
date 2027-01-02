@@ -67,7 +67,6 @@ test('List and open share server results. A remote chat or draft opens by valida
     't3code://new/draft?environmentId=winter&projectId=id%3Abook',
   ])
   await assert.rejects(command('open', 'Blank', action), /No chat or draft link.*Settings > Environments/)
-  await assert.rejects(command('open', 'Shop', { ...action, herdr: true }), /only available for local/)
   assert.match(await command('open', 'Shop', { ...options, linksOnly: true }), /laptop: t3code:\/\/threads\/winter\/red/)
   assert.match(await command('open', 'Shop', { ...options, machine: 'local', linksOnly: true }), /laptop: t3code:\/\/threads\/here\/red/)
   assert.equal(calls().length, 2)

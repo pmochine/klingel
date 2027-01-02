@@ -1,6 +1,6 @@
 import { threadLink } from '../public/links.js'
 import { record } from './config.ts'
-import { listThreads } from './run.ts'
+import { listThreads, showThread } from './run.ts'
 import { priority, type State } from './state.ts'
 
 export interface Thread {
@@ -63,6 +63,39 @@ export function parseThreads(value: unknown): ThreadList {
   return { threads, updatedAt: latest, state: priority(threads.map(thread => thread.state)), environment, project }
 }
 
-export async function readThreads(path: string) {
-  return parseThreads(await listThreads(path))
+const helperLimit = 4
+const helperPatience = 30_000
+
+/**
+ * T3 reports a chat as "waiting" while its subagents work, even if one of them has a question.
+ * Only the number of open requests is read. An unreadable helper makes the state unknown.
+ */
+export async function helperState(task: unknown, show = showThread, now = Date.now()): Promise<State> {
+  const id = record(task) && task.childThreadId
+  if (typeof id !== 'string' || !/^\w[\w:%.-]{0,511}$/.test(id)) return null
+  const reply = await show(id).catch(() => null)
+  const thread = record(reply) && reply.thread
+  if (!record(thread) || thread.threadId !== id || typeof thread.pendingRequestCount !== 'number') return null
+  if (!thread.pendingRequestCount) return 'working'
+  // The main chat can still answer a fresh request itself.
+  const since = typeof thread.updatedAt === 'string' ? Date.parse(thread.updatedAt) : NaN
+  return now - since < helperPatience ? 'working' : 'needs_input'
+}
+
+export async function readThreads(path: string, show = showThread, list = listThreads) {
+  const rows = await list(path)
+  const result = parseThreads(rows)
+  let left = helperLimit
+  for (const thread of result.threads) {
+    const row = (rows as Record<string, unknown>[]).find(item => item.threadId === thread.id)
+    if (thread.state !== 'working' || row?.status !== 'waiting' || !Array.isArray(row.pendingBackgroundTasks)) continue
+    const helpers = row.pendingBackgroundTasks.filter(task => record(task) && task.childThreadId)
+    const checked = helpers.slice(0, left)
+    left -= checked.length
+    const states = await Promise.all(checked.map(task => helperState(task, show)))
+    if (states.includes('needs_input')) thread.state = 'needs_input'
+    else if (checked.length < helpers.length || states.includes(null)) thread.state = null
+  }
+  result.state = priority(result.threads.map(thread => thread.state))
+  return result
 }

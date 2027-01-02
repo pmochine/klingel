@@ -18,7 +18,7 @@ function minimumContrast(colors: Record<string, string>) {
     if (!colors[bg]) continue
     const base = rgb(bg)
     const b = luminance(base)
-    for (const fg of ['ink', 'muted', 'needs', 'working', 'done', 'failed', 'quiet']) {
+    for (const fg of ['ink', 'muted', 'needs', 'working', 'failed', 'quiet']) {
       const text = fg === 'quiet' ? rgb('ink').map((n, i) => 0.75 * n + 0.25 * base[i]!) : rgb(fg)
       const a = luminance(text)
       const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
@@ -66,7 +66,7 @@ async function checkIcons(page: Page) {
 export async function checkThemes(page: Page, origin: string) {
   await page.emulateMedia({ colorScheme: 'light' })
   await page.goto(origin)
-  await page.locator('.lane-row').first().waitFor()
+  await page.locator('summary').first().waitFor()
   await checkIcons(page)
   const button = page.locator('#settings-button')
   const mode = page.locator('#mode')
@@ -93,7 +93,7 @@ export async function checkThemes(page: Page, origin: string) {
       await palette.selectOption(name)
       const colors = await page.evaluate(() => {
         const style = getComputedStyle(document.documentElement)
-        const keys = ['paper', 'surface', 'control', 'hover', 'selected', 'ink', 'muted', 'needs', 'working', 'done', 'failed']
+        const keys = ['paper', 'surface', 'control', 'hover', 'selected', 'ink', 'muted', 'needs', 'working', 'failed']
         return Object.fromEntries(keys.map(key => [key, style.getPropertyValue('--' + key).trim()]))
       })
       assert.equal(await page.locator('meta[name=theme-color]').getAttribute('content'), colors.paper)
@@ -115,7 +115,7 @@ export async function checkThemes(page: Page, origin: string) {
   })
   const background = await page.locator('html').evaluate(node => getComputedStyle(node).backgroundColor)
   await page.reload()
-  await page.locator('.lane-row').first().waitFor()
+  await page.locator('summary').first().waitFor()
   assert.equal(await page.locator('body').getAttribute('data-first-color'), background)
   assert.equal(await mode.inputValue(), 'dark')
   assert.equal(await palette.inputValue(), 'forest')
@@ -130,12 +130,12 @@ export async function checkThemes(page: Page, origin: string) {
 
 async function checkLabels(page: Page, code: string) {
   const clipped = await page.evaluate(() => {
-    const labels = 'h1, h2, .detail, .state, time, button, .name, summary, footer, #settings, #settings label, #names, #editor, .edit-field, #edit-form p, #names p'
+    const labels = 'h1, h2, .ring, .more, .state, time, button, .name, summary, footer, #settings, #settings label, #names, #editor, .edit-field, #edit-form p, #names p'
     const result = Array.from(document.querySelectorAll(labels)).filter(node =>
       node.clientWidth > 1 && node.scrollWidth > node.clientWidth + 1).map(node => node.textContent)
     if (document.documentElement.scrollWidth > innerWidth) result.push('page')
     const button = document.getElementById('settings-button')!
-    if (document.getElementById('views')!.offsetTop > button.offsetTop + button.offsetHeight) result.push('view switch')
+    if (document.getElementById('ringing')!.offsetTop > button.offsetTop + button.offsetHeight) result.push('caller')
     return result
   })
   assert.deepEqual(clipped, [], code + ' labels')
@@ -147,10 +147,9 @@ export async function checkLanguages(page: Page, origin: string) {
   const html = page.locator('html')
   const wait = (code: string) => page.waitForFunction(code => document.documentElement.lang === code, code)
   await page.goto(origin)
-  await page.locator('.lane-row').first().waitFor()
+  await page.locator('summary').first().waitFor()
   assert.equal(await html.getAttribute('lang'), 'de')
   assert.equal(await menu.inputValue(), '')
-  await page.locator('.lane-row').first().click()
   for (const code of Object.keys(languages)) {
     const translations = JSON.parse(readFileSync(new URL('../public/locales/' + code + '.json', import.meta.url), 'utf8'))
     await settings.click()
@@ -163,7 +162,7 @@ export async function checkLanguages(page: Page, origin: string) {
     assert.equal(await page.locator('footer').textContent(), translations.unofficial)
     assert.equal(await page.locator('#search').getAttribute('placeholder'), translations.search)
     assert.equal(await page.locator('.row .name bdi').first().textContent(), 'Online shop')
-    assert.deepEqual(await page.locator('.lane-row .detail bdi').allTextContents(), ['Online shop', 'Summer fair', 'Kitchen'])
+    assert.equal(await page.locator('.caller').textContent(), 'Online shop' + translations.needs_input)
     assert.equal(await page.locator('.row .state').first().textContent(), translations.needs_input)
     await checkLabels(page, code)
     await page.locator('#manage').tap()
@@ -182,17 +181,14 @@ export async function checkLanguages(page: Page, origin: string) {
     await page.locator('#names .close').tap()
     await page.locator('#settings').waitFor()
     await page.keyboard.press('Escape')
-    await page.locator('#view-all').click()
-    await checkLabels(page, code)
     const first = page.locator('summary').first()
     await first.tap()
-    assert.equal(await first.locator('.state').innerText(), await page.locator('#needed').innerText(), code)
+    assert.ok(await first.locator('.ring').isVisible(), code)
     await checkLabels(page, code)
     await first.tap()
-    await page.locator('#view-waiting').click()
   }
   await page.reload()
-  await page.locator('.lane-row').first().waitFor()
+  await page.locator('summary').first().waitFor()
   assert.equal(await html.getAttribute('lang'), Object.keys(languages).at(-1))
   await settings.click()
   await menu.selectOption('')
@@ -203,11 +199,11 @@ export async function checkLanguages(page: Page, origin: string) {
     Object.defineProperty(window, 'localStorage', { get() { throw new Error('Blocked') } })
   })
   await page.reload()
-  await page.locator('.lane-row').first().waitFor()
+  await page.locator('summary').first().waitFor()
   await settings.click()
   await menu.selectOption('ja')
   await wait('ja')
   await page.locator('#mode').selectOption('dark')
   assert.equal(await html.getAttribute('data-scheme'), 'dark')
-  console.log('All languages, both views, the name editor at 390 px, automatic choice, reload and blocked storage checked')
+  console.log('All languages, the list, the name editor at 390 px, automatic choice, reload and blocked storage checked')
 }

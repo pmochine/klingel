@@ -2,15 +2,14 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { draftLink, threadLink } from '../public/links.js'
 import { catalog, clean, fold, machineFor, readSettings, record, type Group, type Project, type Settings } from './config.ts'
 import { requireFolder } from './disk.ts'
-import { matches, readSession } from './herdr.ts'
 import { approvalGuide, defaultPort, initCommand } from './meta.ts'
-import { headless, openLink, openProject, type Open, type Place, type Target } from './open.ts'
+import { headless, openLink, openProject, type Open } from './open.ts'
 import { createOverview, projectId, type Overview, type ProjectView } from './overview.ts'
 import { createRemotes, remoteWait } from './remotes.ts'
 import type { T3Session } from './t3.ts'
 import { shortPath } from './paths.ts'
 
-const words = { needs_input: 'needs you', working: 'working', to_review: 'to review', quiet: 'quiet' }
+const words = { needs_input: 'needs you', working: 'working', quiet: 'quiet' }
 
 export interface Row extends ProjectView {
   group: string
@@ -73,7 +72,6 @@ async function fromServer(port: number, ready: (data: Overview) => boolean, wait
 export interface CommandOptions {
   json?: boolean
   machine?: string
-  herdr?: boolean
   settings?: Settings
   open?: Open
   openLink?: (link: string) => Promise<void>
@@ -171,21 +169,11 @@ export async function command(name: 'list' | 'path' | 'open', text: string, opti
   if (name === 'path') return project.path
 
   if (!project.machine && !options.open) await requireFolder(project.path)
-  if (project.machine && options.herdr) throw new Error('herdr is only available for local projects.')
-  if (project.machine || (!options.herdr && project.opens === 't3' && !options.open && (options.linksOnly ?? headless()))) {
+  if (project.machine || (!options.open && (options.linksOnly ?? headless()))) {
     return openByLink(settings, groups, project, options)
   }
-  if (options.herdr && !settings.herdr) throw new Error('herdr is not enabled. Set "herdr": true in the configuration.')
-  const place: Place = options.herdr ? 'herdr' : project.opens
-  const target: Target = { path: project.path }
-  if (place === 'herdr' && project.session) {
-    target.session = project.session
-    const workspaces = await readSession(project.session).catch(() => [])
-    target.workspace = workspaces.find(ws => matches(project, ws))?.id
-  }
-  const open = options.open ?? ((where, to) => openProject(where, to, { cmux: settings.cmux }))
-  await open(place, target).catch(() => {
-    throw new Error(`Could not open ${project.name}. Is ${place === 't3' ? 'the T3 Code desktop app' : 'the herdr session'} running?`)
+  await (options.open ?? openProject)(project.path).catch(() => {
+    throw new Error(`Could not open ${project.name}. Is the T3 Code desktop app running?`)
   })
-  return `${project.name} is open in ${place === 't3' ? 'T3 Code' : 'herdr'}.`
+  return `${project.name} is open in T3 Code.`
 }

@@ -105,9 +105,7 @@ async function readOrder(request: IncomingMessage) {
   }
   try {
     const order: unknown = JSON.parse(text)
-    if (record(order) && typeof order.id === 'string' && (order.target === 't3' || order.target === 'herdr')) {
-      return { id: order.id, place: order.target } as const
-    }
+    if (record(order) && typeof order.id === 'string') return order.id
   } catch { /* The caller answers invalid requests. */ }
   return null
 }
@@ -179,15 +177,15 @@ export async function serve({ live, port, demo = false, log = logger(), open, li
       if (request.method === 'POST' && request.url === '/api/open') {
         // The demo opens nothing, its chats live inside the page.
         if (demo || !directPage(request) || request.headers['content-type'] !== 'application/json') return send(403, 'Access denied')
-        const order = await readOrder(request)
-        const target = order && (order.place === 't3' || settings.herdr) && overview.locate(order.id)
-        if (!order || !target) return send(400, 'Unknown project')
+        const id = await readOrder(request)
+        const path = id && overview.locate(id)
+        if (!id || !path) return send(400, 'Unknown project')
         if (linksOnly) return send(403, 'No desktop')
-        if (!await overview.connected(order.id)) return send(409, 'Not connected')
+        if (!await overview.connected(id)) return send(409, 'Not connected')
         const current = await latest()
         if (current.overview !== overview || !allowed(request, current.settings)) return send(409, 'Changed')
         try {
-          await (open ?? ((place, to) => openProject(place, to, { cmux: settings.cmux })))(order.place, target)
+          await (open ?? openProject)(path)
           return send(200, 'Opened')
         } catch {
           log('open')
@@ -213,7 +211,7 @@ export async function serve({ live, port, demo = false, log = logger(), open, li
         const canRestore = canEdit && settings.groups.some(group => group.hidden || group.projects.length)
         const snapshot: Snapshot = {
           ...data, demo, canEdit, editRevision: canEdit ? revision(settings) : undefined,
-          herdr: settings.herdr === true, configError,
+          configError,
           ...(settings.machines?.length ? { machines: true } : {}),
           ...((linksOnly || proxied(request)) && !demo ? { linksOnly: true } : {}),
           setup: anyVisible || canRestore ? null : initCommand,

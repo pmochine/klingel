@@ -1,8 +1,8 @@
 {
   "name": "klingel",
   "productName": "Klingel",
-  "version": "0.1.0",
-  "description": "Every project has a name on the door. Klingel shows you who's ringing. An unofficial companion for T3 Code.",
+  "version": "0.2.0",
+  "description": "All your T3 Code projects in groups. Click one to open a chat. An unofficial companion for T3 Code.",
   "license": "MIT",
   "repository": {
     "type": "git",

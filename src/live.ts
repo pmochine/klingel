@@ -21,7 +21,6 @@ export interface Snapshot extends Overview {
   linksOnly?: boolean
   canEdit: boolean
   editRevision?: string
-  herdr: boolean
   configError: boolean
   /** Setup hint when there are no projects to show or restore. */
   setup: string | null

@@ -32,13 +32,17 @@ Use `relocate` in a terminal to change a stored path. The page cannot do this. C
 
 Local import and linked environments use the [public T3 MCP interface](https://github.com/pingdotgg/t3code/blob/9384ab0a2108875db4043c17c9e9ed849fda1535/docs/user/outside-agents.md). Klingel takes a local port from `t3 mcp url --json` or `--t3-port`. It dials only `127.0.0.1`. It does not follow redirects or use a public Connect URL. T3 Code handles the connection to each linked machine.
 
-Klingel explains the request in the terminal before sign-in. Choose **Read only**. T3 grants `orchestration:read`, which can inspect projects, threads, models and providers. Klingel rejects any other scope and uses only `t3_project_list`, `t3_environment_links` and `t3_thread_list`. A local import asks only for the project list. Linked reads ask for threads of visible projects by their configured IDs. Klingel never requests messages, writes to T3 or saves its token. It reads T3's local database only if you set `t3Projects`. It then opens the file read-only and selects the ID, title and folder of each project, never chats.
+Klingel explains the request in the terminal before sign-in. Choose **Read only**. T3 grants `orchestration:read`, which can inspect projects, threads, models and providers. Klingel rejects any other scope and uses only `t3_project_list`, `t3_environment_links` and `t3_thread_list`. A local import asks only for the project list. Linked reads ask for threads of visible projects by their configured IDs. Klingel never requests messages through this interface, writes to T3 or saves its token. It reads T3's local database only if you set `t3Projects`. It then opens the file read-only and selects the ID, title and folder of each project, never chats.
 
 The [OAuth callback](https://datatracker.ietf.org/doc/html/rfc8252#section-7.3) listens on a temporary loopback port for up to two minutes. It checks the host, state and issuer. The client uses PKCE with S256 and exchanges the one-time code directly with the local T3 server. The page never receives the code or token.
 
 T3 grants access for 30 days. Klingel requests [revocation](https://datatracker.ietf.org/doc/html/rfc7009) after import or on normal exit for linked reads. A crash, forced stop or unavailable T3 server can prevent that. Revoke any leftover grant under **T3 Code → Settings → Sharing & access**. Klingel renews a lost MCP session with the same in-memory grant. If the server is temporarily unavailable, Klingel tries again on the next poll. If T3 rejects the grant or reports the session missing again after renewal, open a fresh foreground page with `klingel --port 0` and approve access again.
 
 The login service, unattended readers and `list --json` never start a sign-in. Interactive `list` and `open` can request a grant for that command alone when all selected projects are linked and the page has no approval.
+
+## Questions from subagents
+
+T3 Code lists a main chat as waiting while its subagents work. For such a local chat, Klingel runs `t3 thread show <id> --messages 0 --json` for up to four subagents per project and poll. It asks for zero messages, reads the number of open requests and the time of the last change, and drops the rest of the reply. It never shows, stores or logs the question. The IDs come from T3 Code's own list and must match a fixed pattern.
 
 ## Several machines
 

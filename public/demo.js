@@ -6,7 +6,6 @@ import { isolate, t } from './i18n.js'
 const scripts = {
   needs_input: [['you', 'discount'], ['assistant', 'saleItems']],
   working: [['you', 'take'], ['assistant', 'busy']],
-  to_review: [['you', 'take'], ['assistant', 'review']],
   quiet: [['you', 'thanks'], ['assistant', 'wait']],
   new: [['assistant', 'start']],
 }

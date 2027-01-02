@@ -40,7 +40,7 @@ export async function editByTouch(page: Page, origin: string) {
     await list.waitFor()
   }
   await page.goto(origin)
-  await page.locator('.lane-row').first().waitFor()
+  await page.locator('summary').first().waitFor()
   await page.locator('#settings-button').tap()
   await manage.tap()
   await group('Business').waitFor()
@@ -80,7 +80,6 @@ export async function editByTouch(page: Page, origin: string) {
     return rect.top >= list.top - 1 && rect.bottom <= list.bottom + 1
   }))
   await page.reload()
-  await page.locator('#view-all').tap()
   await page.locator('summary').filter({ hasText: '工房' }).waitFor()
   assert.equal(await page.locator('.row').count(), 12)
   assert.equal(await page.locator('.row').filter({ hasText: long }).count(), 0)
@@ -116,7 +115,6 @@ export async function editByTouch(page: Page, origin: string) {
 
   // Hiding the entire list must not strand someone at the initial setup instructions.
   await page.locator('#chooser .close').tap()
-  await page.locator('#view-waiting').tap()
   await page.locator('#settings-button').tap()
   await manage.tap()
   for (let i = 0; i < 4; i++) {
@@ -132,8 +130,8 @@ export async function editByTouch(page: Page, origin: string) {
   await page.locator('#visibility').tap()
   await save()
   await page.locator('#names .close').tap()
-  await page.locator('.lane-row').waitFor()
-  assert.equal(await page.locator('.lane-row .name').textContent(), 'Business')
+  await page.locator('summary').waitFor()
+  assert.equal(await page.locator('summary h2').textContent(), 'Business')
   assert.equal(await page.locator('#manage-empty').isVisible(), false)
 }
 
@@ -144,7 +142,7 @@ export async function editByKeyboard(page: Page, origin: string) {
   let writes = 0
   page.on('request', request => { if (request.method() === 'POST') writes++ })
   await page.goto(origin)
-  await page.locator('.lane-row').first().waitFor()
+  await page.locator('summary').first().waitFor()
   await key('Tab')
   await key('Enter')
   for (const id of ['language', 'mode', 'palette', 'manage']) {

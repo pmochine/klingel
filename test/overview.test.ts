@@ -2,17 +2,16 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { draftLink, threadLink } from '../public/links.js'
 import { catalog } from '../src/config.ts'
-import { parseSession, type Workspace } from '../src/herdr.ts'
 import { createOverview } from '../src/overview.ts'
 import { readJson } from '../src/run.ts'
-import { parseThreads } from '../src/threads.ts'
+import { parseThreads, readThreads } from '../src/threads.ts'
 
 const row = {
   threadId: 'red', title: 'Pick a color', link: 'https://app.t3.codes/threads/sample/red',
   status: 'completed', snoozed: false, settled: false, waitingForInput: false,
   updatedAt: '2026-03-03T11:00:00.000Z',
 }
-const groups = catalog({ herdr: true, groups: [{ name: 'Color wheel', session: 'ink', projects: [
+const groups = catalog({ groups: [{ name: 'Color wheel', projects: [
   { name: 'Blue', path: '/sample/blue' }, { name: 'Red', path: '/sample/red' },
   { name: 'Twice', path: '/sample/red/' },
 ] }] })
@@ -69,38 +68,25 @@ test('Only the documented address of the matching chat is accepted', () => {
   assert.equal(parseThreads([{ ...row, title: 'a\u001b[2Jb\nc' }]).threads[0]?.title, 'a [2Jb c')
 })
 
-test('T3 and herdr share a project, one read serves several devices', async () => {
+test('One read serves several devices and tells nobody the folder', async () => {
   let calls = 0
-  let sessions = 0
   const overview = createOverview(groups, {
     async readThreads(path) {
       calls++
-      return parseThreads(path.endsWith('blue') ? [row] : [])
-    },
-    async readSession() {
-      sessions++
-      return parseSession({ result: { workspaces: [
-        { workspace_id: 'w1', agent_status: 'done' }, { workspace_id: 'w2', agent_status: 'blocked' },
-      ] } }, { result: { panes: [
-        { workspace_id: 'w1', cwd: '/sample/blue', agent_status: 'done' },
-        { workspace_id: 'w2', cwd: '/sample/red', agent_status: 'blocked' },
-      ] } })
+      return parseThreads(path.endsWith('blue') ? [row] : [{ ...row, waitingForInput: true, settled: true }])
     },
   })
   await Promise.all([overview.get(), overview.get(), overview.get()])
   const result = await overview.get()
   assert.equal(calls, 2)
-  assert.equal(sessions, 1)
   assert.equal(result.version, 1)
   assert.equal(result.refreshing, false)
   const [blue, red] = result.groups[0]!.projects
   assert.equal(result.groups[0]!.projects.length, 2)
-  assert.equal(blue?.state, 'to_review')
+  assert.equal(blue?.state, 'quiet')
   assert.equal(blue?.threads.length, 1)
-  assert.equal(red?.state, 'needs_input')
+  assert.equal(red?.state, 'quiet')
   assert.equal(red?.threads.length, 0)
-  assert.equal(red?.inHerdr, true)
-  assert.equal(red?.updatedAt, null)
   assert.ok(!JSON.stringify(result).includes('/sample/blue'))
 })
 
@@ -112,7 +98,6 @@ test('A partial outage keeps the last good data, other projects stay fresh', asy
       if (fail && path.endsWith('blue')) throw new Error('do not pass on')
       return parseThreads([{ ...row, waitingForInput: !fail }])
     },
-    async readSession(): Promise<Workspace[]> { return [] },
   }, () => now)
   await overview.refresh()
   now += 15_000
@@ -137,17 +122,14 @@ test('A partial outage keeps the last good data, other projects stay fresh', asy
 test('No invented quiet state on failure or timeout before the first answer', async () => {
   const overview = createOverview(groups, {
     async readThreads() {
-      return parseThreads(await readJson(process.execPath, ['-e', 'setTimeout(()=>{}, 10000)'], undefined, 60))
+      return parseThreads(await readJson(process.execPath, ['-e', 'setTimeout(()=>{}, 10000)'], 60))
     },
-    async readSession() { throw new Error('offline') },
   })
   assert.equal(overview.snapshot().groups[0]?.projects[0]?.t3.status, 'pending')
   await overview.refresh()
   const project = overview.snapshot().groups[0]!.projects[0]!
   assert.equal(project.state, null)
-  assert.equal(project.inHerdr, null)
   assert.equal(project.t3.status, 'unavailable')
-  assert.equal(project.herdr?.status, 'unavailable')
   assert.equal(project.t3.asOf, null)
 })
 
@@ -163,8 +145,7 @@ test('Even a long local read gets a full pause before the next poll', async () =
   let now = 0
   let reads = 0
   const overview = createOverview(groups, {
-    async readThreads() { reads++; return parseThreads([]) },
-    async readSession() { now += 20_000; return [] },
+    async readThreads() { reads++; now += 20_000; return parseThreads([]) },
   }, () => now)
   await overview.refresh()
   assert.equal(reads, 2)
@@ -189,7 +170,6 @@ test('While a source is slow, links and time are kept', async () => {
       if (slow && path.endsWith('blue')) await delayed
       return parseThreads([{ ...row, status: slow ? 'running' : 'completed' }])
     },
-    async readSession() { return [] },
   }, () => now)
   await overview.refresh()
   slow = true
@@ -213,26 +193,60 @@ test('While a source is slow, links and time are kept', async () => {
   assert.equal(overview.snapshot().groups[0]!.projects[0]?.t3.status, 'ok')
 })
 
-test('A long round of T3 reads does not make herdr look outdated', async () => {
+test('A long round of reads does not make its first project look outdated', async () => {
   let now = 1_000_000
-  const overview = createOverview(catalog({ herdr: true, groups: [{ name: 'Sample', session: 'sample', projects: [{ name: 'Clay', path: '/sample/clay' }] }] }), {
+  const overview = createOverview(groups, {
     async readThreads() {
       await new Promise(resolve => setImmediate(resolve))
       now += 12_000
       return parseThreads([])
     },
-    readSession: async () => [],
   }, () => now)
-  const status = () => overview.snapshot().groups[0]!.projects[0]!.herdr?.status
+  const status = () => overview.snapshot().groups[0]!.projects[0]!.t3.status
   await overview.refresh()
   now += 14_000
   assert.equal(status(), 'ok')
-  const running = overview.refresh()
-  assert.equal(status(), 'ok')
-  await running
+  await overview.refresh()
   assert.equal(status(), 'ok')
   now += 26_000
   assert.equal(status(), 'stale')
+})
+
+test('A question in a subagent reaches its main chat, and a failed look is never called work', async () => {
+  const old = new Date(Date.now() - 60_000).toISOString()
+  const helper = (id: string) => ({ kind: 'subagent', childThreadId: id })
+  const main = (...ids: string[]) => ({ ...row, status: 'waiting', pendingBackgroundTasks: ids.map(helper) })
+  const asked: string[] = []
+  const reply: Record<string, object> = {
+    busy: { pendingRequestCount: 0, updatedAt: old },
+    'thread:a%3Ab': { pendingRequestCount: 1, updatedAt: old },
+    fresh: { pendingRequestCount: 1, updatedAt: new Date().toISOString() },
+    strange: {},
+  }
+  const state = async (...rows: object[]) => {
+    const list = await readThreads('/sample', async id => {
+      asked.push(id)
+      if (!reply[id]) throw new Error('offline')
+      return { thread: { threadId: id, ...reply[id] }, messages: [{ text: 'secret' }] }
+    }, async () => rows)
+    assert.ok(!JSON.stringify(list).includes('secret'))
+    return list.state
+  }
+  assert.equal(await state(main('busy')), 'working')
+  assert.equal(await state(main('busy', 'thread:a%3Ab')), 'needs_input')
+  // The main chat gets half a minute to answer by itself.
+  assert.equal(await state(main('fresh')), 'working')
+  for (const id of ['gone', 'strange', '--help']) assert.equal(await state(main('busy', id)), null)
+  assert.ok(!asked.includes('--help'))
+  assert.equal(await state(main('gone', 'thread:a%3Ab')), 'needs_input')
+  // Nobody asks about chats that are running, already red, settled or without subagents.
+  asked.length = 0
+  assert.equal(await state({ ...main('busy'), status: 'running' }, { ...main('busy'), settled: true }), 'working')
+  assert.equal(await state({ ...main('busy'), waitingForInput: true }), 'needs_input')
+  assert.equal(await state({ ...row, status: 'waiting' }), 'working')
+  assert.deepEqual(asked, [])
+  assert.equal(await state(main('busy', 'busy', 'busy', 'busy', 'busy')), null)
+  assert.equal(asked.length, 4)
 })
 
 test('After a pause the page only warns once the new read hangs', async () => {
@@ -244,7 +258,6 @@ test('After a pause the page only warns once the new read hangs', async () => {
       if (wait) await new Promise<void>(resolve => { finish = resolve })
       return parseThreads([])
     },
-    readSession: async () => [],
   }, () => now)
   const status = () => overview.snapshot().groups[0]!.projects[0]!.t3.status
   await overview.refresh()

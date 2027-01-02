@@ -8,7 +8,7 @@ export async function checkFrontend(browser: Browser, parentOrigin: string) {
   const live = await machineExample()
   live().settings.t3Frontend = true
   const opened: string[] = []
-  const server = await serve({ live, port: 0, linksOnly: false, open: async (place, target) => { opened.push(place + ' ' + target.path) } })
+  const server = await serve({ live, port: 0, linksOnly: false, open: async path => { opened.push(path) } })
   const context = await browser.newContext({ viewport: { width: 1300, height: 800 }, locale: 'en' })
   try {
     const address = server.address()
@@ -16,7 +16,7 @@ export async function checkFrontend(browser: Browser, parentOrigin: string) {
     const origin = 'http://127.0.0.1:' + address.port
     const html = wrapFrontend(`<!doctype html><html><style>body{width:100%;height:100vh;margin:0}
       svg{vertical-align:middle;display:block}</style><body>
-      <div id="root"></div><button style="position:fixed;inset:0">Workspace</button></body></html>`, address.port)
+      <div id="root"></div><input id="typing" style="position:fixed;z-index:1;right:0;bottom:0"><button style="position:fixed;inset:0">Workspace</button></body></html>`, address.port)
     const page = await context.newPage()
     page.setDefaultTimeout(7500)
     const writes: string[] = []
@@ -38,7 +38,7 @@ export async function checkFrontend(browser: Browser, parentOrigin: string) {
     const frame = page.frameLocator('#project-list')
     const toggle = page.locator('[aria-controls=project-list]')
     const workspace = page.getByText('Workspace', { exact: true })
-    await frame.locator('#view-all').click()
+    await frame.locator('.row').first().waitFor()
     assert.equal((await page.locator('#project-list').boundingBox())?.y, 52)
     assert.equal((await workspace.boundingBox())?.x, 300)
     assert.equal((await workspace.boundingBox())?.width, 1000)
@@ -57,6 +57,15 @@ export async function checkFrontend(browser: Browser, parentOrigin: string) {
     const logo = (await page.locator('#project-panel .logo').boundingBox())!
     await rows.first().click()
     await page.waitForURL(parentOrigin + '/#/here/red')
+    // Typing in T3 Code goes on while the list redraws itself.
+    const typing = page.locator('#typing')
+    await typing.click()
+    await frame.locator('.row').first().evaluate(async node => {
+      document.dispatchEvent(new Event('visibilitychange'))
+      while (node.isConnected) await new Promise(resolve => setTimeout(resolve, 20))
+    })
+    await page.keyboard.type('Hello')
+    assert.equal(await typing.inputValue(), 'Hello')
     await rows.filter({ hasText: 'Gifts' }).click()
     await frame.locator('a.chat').last().click()
     await page.waitForURL(parentOrigin + '/#/white/gold')
@@ -67,7 +76,7 @@ export async function checkFrontend(browser: Browser, parentOrigin: string) {
     const plus = frame.locator('.item').first().locator('.quick')
     await rows.first().hover()
     await Promise.all([page.waitForResponse('**/api/open'), plus.click()])
-    assert.deepEqual(opened, ['t3 /sample/catalog'])
+    assert.deepEqual(opened, ['/sample/catalog'])
     assert.deepEqual(writes.splice(0), ['/api/open'])
     const rejected = await page.evaluate(origin => {
       const frame = document.querySelector('iframe')!.contentWindow
@@ -123,7 +132,7 @@ export async function checkFrontend(browser: Browser, parentOrigin: string) {
     await retry.waitFor()
     offline = false
     await retry.click()
-    await frame.locator('#view-all').click()
+    await frame.locator('.row').first().waitFor()
     assert.deepEqual(writes, [])
     console.log('Sidebar, fixed dialogs, chat navigation, rejected messages, collapse and offline recovery checked')
   } finally {
