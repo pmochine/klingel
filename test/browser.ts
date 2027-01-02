@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import type { Browser, BrowserContextOptions, Page } from 'playwright'
 import { languages } from '../public/languages.js'
 import { demo } from '../src/demo.ts'
-import { commandName } from '../src/meta.ts'
+import { commandName, productName } from '../src/meta.ts'
 import { fixed } from '../src/live.ts'
 import { serve } from '../src/server.ts'
 import { checkDisks, diskExample } from './browser-disks.ts'
@@ -12,7 +12,7 @@ import { checkFrontend } from './browser-frontend.ts'
 import { checkMachines, machineExample } from './browser-machines.ts'
 import { editByKeyboard, editByTouch } from './editing.ts'
 import { example } from './example.ts'
-import { checkDialogs, checkNavigation, checkSlowOpen } from './interactions.ts'
+import { checkDialogs, checkNavigation, checkSilence, checkSlowOpen } from './interactions.ts'
 import { checkLanguages, checkThemes } from './preferences.ts'
 import { unfold } from './unfold.ts'
 
@@ -105,7 +105,7 @@ async function inspect(browser: Browser, width: number, colorScheme: 'dark' | 'l
   // Folded groups show only projects with news. A question never moves a row.
   await page.locator('.fold').first().waitFor()
   assert.deepEqual(await page.locator('.row').evaluateAll(rows => rows.map(row => row instanceof HTMLElement && row.dataset.state)
-    .filter(state => !['needs_input', 'failed', 'working', 'done'].includes(String(state)))), [])
+    .filter(state => !['needs_input', 'failed', 'unreadable', 'working', 'done'].includes(String(state)))), [])
   assert.ok(await page.locator('.row').count() < 45)
   await screenshot(page, 'folded')
   await unfold(page)
@@ -117,11 +117,14 @@ async function inspect(browser: Browser, width: number, colorScheme: 'dark' | 'l
   assert.equal(await page.locator('.row:visible').count(), 1)
   await page.locator('#search').fill('')
   await page.locator('#search').blur()
-  assert.equal(await page.locator('section').count(), 6)
+  assert.equal(await page.locator('#groups section').count(), 6)
   assert.equal(await page.locator('.row').count(), 45)
   assert.equal(await page.locator('.vacant').count(), 1)
-  assert.equal(await page.locator('.warning').count(), 1)
-  assert.match(await page.locator('#notice').innerText(), /T3 is not current.*ago/)
+  assert.equal(await page.locator('.row[data-state=unreadable]').count(), 1)
+  // One project that fails says so itself. The rest of the list is fine.
+  assert.equal(await page.locator('.row[data-state=unreadable] .state').innerText(), 'Unreadable')
+  assert.match(await page.locator('.row[data-state=unreadable] .state').getAttribute('title') ?? '', /^List from .*ago$/)
+  assert.equal(await page.locator('#notice').isVisible(), false)
   assert.equal(await page.locator('.row[data-state=needs_input]').count(), 5)
   // State is never color alone: a mark and a word for news, a time for quiet projects.
   assert.equal(await page.locator('.row[data-state=working] .state').first().innerText(), 'Working')
@@ -147,7 +150,7 @@ async function inspect(browser: Browser, width: number, colorScheme: 'dark' | 'l
   const first = page.locator('.fold').first()
   await first.waitFor()
   assert.equal(await first.getAttribute('aria-expanded'), 'false')
-  const left = await page.locator('section').first().locator('.row').evaluateAll(rows => rows.map(row => row instanceof HTMLElement && row.dataset.state))
+  const left = await page.locator('#groups section').first().locator('.row').evaluateAll(rows => rows.map(row => row instanceof HTMLElement && row.dataset.state))
   assert.ok(left.length && !left.includes('quiet'), left.join())
   await page.locator('#search').fill('nowhere')
   await page.locator('#reset').click()
@@ -285,7 +288,7 @@ async function checkUpdates(browser: Browser) {
     Reflect.deleteProperty(document, 'hidden')
     document.dispatchEvent(new Event('visibilitychange'))
   })
-  await page.getByText('Connection lost', { exact: false }).waitFor()
+  await page.getByText(productName + ' not responding', { exact: false }).waitFor()
   assert.equal(await page.locator('.row').count(), 45)
   assert.ok(await page.locator('#chooser').isVisible())
   await page.evaluate(() => { window.fetch = async () => new Response(null, { status: 403 }) })
@@ -332,7 +335,7 @@ async function checkOpeningAndSetup(browser: Browser) {
   const rows = page.locator('.row')
   assert.equal(await rows.first().getAttribute('href'), 't3code://new')
   assert.doesNotMatch(await rows.nth(3).innerText(), /offline|not connected/i)
-  for (const [index, pattern] of [[1, /read-only/], [2, /SSH.*t3.*PATH/], [3, /T3 Code is not reachable/]] as const) {
+  for (const [index, pattern] of [[1, /read-only/], [2, /SSH.*t3.*PATH/], [3, /T3 Code not responding/]] as const) {
     await rows.nth(index).tap()
     assert.match(await page.locator('#chooser').innerText(), pattern)
     assert.equal(await page.locator('#chooser a, #chooser .choice').count(), 0)
@@ -340,10 +343,11 @@ async function checkOpeningAndSetup(browser: Browser) {
     await page.locator('#chooser').waitFor({ state: 'hidden' })
   }
   for (const code of Object.keys(languages)) {
-    await page.locator('#settings-button').tap()
+    // Taps in the same place would count as double taps at this speed.
+    await page.locator('#settings-button').press('Enter')
     await page.locator('#language').selectOption(code)
     await page.waitForFunction(code => document.documentElement.lang === code, code)
-    await page.locator('#settings .close').tap()
+    await page.locator('#back').press('Enter')
     const notice = await page.locator('#notice').textContent()
     assert.ok(notice?.includes(commandName + ' --port 0') && notice.includes('SSH') && notice.includes('PATH'), code)
     await checkLayout(page, 44)
@@ -363,6 +367,9 @@ try {
   const narrow = await context(browser, target, { viewport: { width: 320, height: 720 } }, errors)
   await checkNavigation(narrow.page, target)
   await narrow.created.close()
+  const silence = await context(browser, target, { viewport: { width: 390, height: 844 }, locale: 'en-GB' }, errors)
+  await checkSilence(silence.page, target)
+  await silence.created.close()
   const preferences = await context(browser, target, { viewport: { width: 390, height: 844 } }, errors)
   await checkThemes(preferences.page, target)
   await preferences.created.close()

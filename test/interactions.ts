@@ -92,7 +92,7 @@ export async function checkNavigation(page: Page, origin: string) {
   assert.equal(await page.locator('.row').count(), 1)
   assert.equal(await page.evaluate(() => localStorage.getItem('unfolded')), '[]')
   await page.locator('#search').fill('')
-  assert.equal(await page.locator('section').count(), 9)
+  assert.equal(await page.locator('#groups section').count(), 9)
   await question.click()
   await page.locator('#demo-chat').waitFor()
   await press('Escape')
@@ -181,7 +181,7 @@ export async function checkDialogs(page: Page, origin: string, mobile: boolean) 
   await chooser.waitFor()
   missing = true
   await page.reload()
-  await page.locator('.warning').first().waitFor()
+  await page.locator('#notice').waitFor()
   await fits()
   assert.match(await page.locator('#notice').textContent() ?? '', /t3.*PATH/)
   assert.equal(await page.locator('dialog[open]').count(), 0)
@@ -189,6 +189,39 @@ export async function checkDialogs(page: Page, origin: string, mobile: boolean) 
   await page.locator('#settings').waitFor()
   await page.keyboard.press('Escape')
   await page.locator('#settings').waitFor({ state: 'hidden' })
+}
+
+/** One failed read belongs to its project. If most fail, one line names T3 Code and offers another try. */
+export async function checkSilence(page: Page, origin: string) {
+  let failing = 1
+  await page.route('**/api/projects', async route => {
+    const response = await route.fetch()
+    const data = await response.json()
+    const projects = data.groups.flatMap((group: { projects: object[] }) => group.projects)
+    const asOf = new Date(Date.now() - 4 * 60_000).toISOString()
+    for (const project of projects.slice(0, failing)) project.t3 = { status: 'stale', asOf, problem: 'unreachable' }
+    await route.fulfill({ response, json: data })
+  })
+  await page.goto(origin)
+  const unreadable = page.locator('.row[data-state=unreadable]')
+  await unreadable.waitFor()
+  assert.equal(await unreadable.count(), 1)
+  assert.equal(await page.locator('#notice').isVisible(), false)
+  failing = Infinity
+  await page.reload()
+  const retry = page.locator('#retry')
+  await retry.waitFor()
+  assert.equal(await page.locator('#notice-title').innerText(), 'T3 not responding')
+  assert.equal(await page.locator('#notice-text').innerText(), 'List from 4 min ago')
+  // The last known states stay, so the list does not turn red as a whole.
+  assert.equal(await unreadable.count(), 0)
+  await retry.click()
+  assert.ok(await retry.isDisabled())
+  assert.match(await page.locator('#notice-text').innerText(), /^Asking T3 Code/)
+  failing = 0
+  await page.locator('#notice').waitFor({ state: 'hidden' })
+  await page.unroute('**/api/projects')
+  console.log('One unreadable project, a silent T3 Code and another try checked')
 }
 
 /** A slow response to one project must leave a newer dialog open. */

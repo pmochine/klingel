@@ -140,7 +140,7 @@ button, .row, .chat, .choice { min-height: var(--touch) }
 h1, h2, p { margin: 0; font-size: .875rem }
 p { text-wrap: pretty }
 svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none }
-header, .brand, .search, .heading, .fold, .primary, .state, .actions, .choice {
+header, .brand, .search, .heading, .bar, .tabs, .group-head, .edit-actions, .fold, .primary, .state, .actions, .choice {
   display: flex;
   align-items: center;
 }
@@ -158,7 +158,7 @@ header {
 .brand img { border-radius: .375rem; border: 1px solid var(--line) }
 h1 { font-weight: 600 }
 #total, .amount, .vacant, time, .count, #notice, #empty { color: var(--muted) }
-#total, #notice { font-size: .75rem }
+#total, #notice-text { font-size: .75rem }
 .search, #reset, #manage-empty {
   border: 1px solid var(--line);
   border-radius: .5rem;
@@ -183,20 +183,18 @@ h1 { font-weight: 600 }
 .search input::-webkit-search-cancel-button { display: none }
 kbd { border-radius: .25rem; border: 1px solid var(--line); text-align: center; font: inherit; font-size: .6875rem; width: 1.125rem }
 input:not(:placeholder-shown) + kbd { display: none }
-#notice { display: flex; align-items: center; gap: .5rem; margin: .75rem .625rem 0 }
-#notice:empty { display: none }
-#notice::before, .warning {
-  border: 1.5px solid currentColor;
-  border-radius: 50%;
-  display: inline-grid;
-  place-items: center;
-  width: .875rem;
-  height: .875rem;
-  font: 600 .625rem/1 system-ui, sans-serif;
-  color: var(--muted);
-  flex-shrink: 0;
+#notice { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .5rem .625rem; overflow-wrap: anywhere }
+#notice-title { color: var(--failed); font-weight: 600 }
+.outline {
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  background: var(--control);
+  color: var(--ink);
+  padding: 0 .75rem;
+  font-weight: 500;
 }
-#notice::before { content: "!" }
+button:disabled { opacity: .6; cursor: wait }
 #groups {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -235,11 +233,11 @@ section { min-width: 0 }
 .row[aria-current] { background: var(--selected) }
 .primary { min-width: 0; gap: .625rem }
 .identity, .machine-label { display: flex; flex-wrap: wrap; align-items: baseline; min-width: 0; column-gap: .5rem; line-height: 1.3 }
-.machine-label, .name-row .machine { color: var(--muted); font: 400 .71875rem/1.35 system-ui, sans-serif }
+.machine-label, #settings .machine { color: var(--muted); font: 400 .71875rem/1.35 system-ui, sans-serif }
 .machine-label { flex-wrap: nowrap; column-gap: .25rem; white-space: nowrap; overflow: hidden }
 .machine, .machine-issue { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 .machine-issue { flex-shrink: 0; max-width: 72% }
-.name-row .machine { max-width: 44% }
+#settings .machine { max-width: 44% }
 #environment-hint { margin: 1.5rem .625rem 0; color: var(--muted); text-align: center; font-size: .75rem }
 .name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .count { font-size: .6875rem; border: 1px solid var(--line); border-radius: .25rem; min-width: 1.125rem; text-align: center }
@@ -251,11 +249,11 @@ time:empty { display: none }
 .state circle { fill: currentColor; stroke: none }
 [data-state=working] .state circle { fill: none; stroke: currentColor; stroke-dasharray: 2.7 2.01; stroke-linecap: butt }
 [data-state=needs_input] .state { color: var(--needs) }
-[data-state=failed] .state { color: var(--failed) }
+[data-state=failed] .state, [data-state=unreadable] .state { color: var(--failed) }
 [data-state=working] .state { color: var(--working) }
 [data-state=done] .state { color: var(--done) }
 [data-state=unknown] .state { color: var(--muted) }
-.state:has(svg) { font-weight: 600 }
+.state:has(svg), [data-state=unreadable] .state { font-weight: 600 }
 .row:not([data-state=quiet]) time { display: none }
 .row:is([data-state=quiet], [data-state=unknown]) .name { font-weight: 400; color: var(--muted) }
 .row[aria-current] .name { color: var(--ink) }
@@ -271,7 +269,7 @@ time:empty { display: none }
 .item:focus-within .actions { opacity: 1; pointer-events: auto }
 .item:focus-within:has(.actions) :is(.row time, .row .state) { visibility: hidden }
 /* Truncate at the end of the name even when it runs against the page direction. */
-:is(.name, .fold .title) > bdi {
+:is(.name, .fold .title, .name-row, .hidden-row > div) > bdi {
   display: block;
   text-align: match-parent;
   overflow: hidden;
@@ -294,81 +292,81 @@ dialog {
 dialog::backdrop { background: rgb(0 0 0 / 50%) }
 .heading { justify-content: space-between; gap: 1rem; padding-inline-start: .625rem }
 .heading h2 { font-weight: 600 }
-.close, #settings-button { display: grid; place-items: center; min-width: var(--touch); border-radius: .5rem; color: var(--muted) }
+.close { display: grid; place-items: center; min-width: var(--touch); border-radius: .5rem; color: var(--muted) }
 .close svg { width: 1rem; height: 1rem }
-#settings-button { margin-inline-start: -.375rem }
-#settings-button svg { stroke-width: 1.75 }
-#settings label { display: grid; overflow-wrap: anywhere; grid-template-columns: 2fr 3fr; align-items: center; gap: .75rem; padding: .375rem .625rem }
-#settings select {
-  min-width: 0;
-  min-height: var(--touch);
-  padding: 0 .5rem;
-  background-color: var(--control);
-  border: 1px solid var(--line);
-  border-radius: .5rem;
-  cursor: pointer;
+#settings-button { border: 1px solid var(--line); border-radius: .5rem; background: var(--control); padding: 0 .625rem; font-weight: 500; white-space: nowrap }
+
+/* The settings page takes the place of the list. One step leads back. */
+body:has(#settings:not([hidden])) > :is(header, main, footer) { display: none }
+#settings { max-width: 30rem; margin: 0 auto }
+.bar {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .25rem .375rem;
+  padding: calc(.5rem + env(safe-area-inset-top)) .25rem .5rem;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
 }
-/* A child dialog takes the place of its parent until Back or Escape. */
-:is(#settings, #names):has(~ :is(#names, #editor)[open]) { visibility: hidden }
-:is(#settings, #names):has(~ :is(#names, #editor)[open])::backdrop { background: transparent }
-#manage { color: var(--ink) }
-#manage::after {
-  content: "";
-  margin-inline: auto .25rem;
-  width: .375rem;
-  height: .375rem;
-  border-block-start: 1.5px solid var(--muted);
-  border-inline-end: 1.5px solid var(--muted);
-  transform: rotate(45deg);
-}
-[dir=rtl] #manage::after { transform: rotate(-45deg) }
-#names[open] { display: flex; flex-direction: column; max-height: min(80dvh, 39rem) }
-#name-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain }
-.name-search { padding: .375rem .625rem .5rem }
-#find-name, #edit-name, #edit-group {
+#back { display: flex; align-items: center; gap: .25rem; padding: 0 .5rem 0 .25rem; border-radius: .5rem; font-weight: 500 }
+[dir=rtl] #back svg { transform: scaleX(-1) }
+.tabs { gap: .125rem; padding: .125rem; border: 1px solid var(--line); border-radius: .5rem }
+.tabs button { padding: 0 .5rem; border-radius: .375rem; color: var(--muted); font-weight: 500; white-space: nowrap }
+.tabs [aria-pressed=true] { background: var(--selected); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); font-weight: 600 }
+#pane-settings, #pane-hidden { padding: .75rem .25rem }
+.field { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: .3125rem; margin-bottom: .75rem; font-weight: 600 }
+.field :is(select, input) {
+  appearance: none;
   width: 100%;
   min-width: 0;
-  min-height: var(--touch);
-  padding: .375rem .625rem;
+  min-height: max(2rem, var(--touch));
+  padding: .25rem .625rem;
   background: var(--control);
   color: var(--ink);
   border: 1px solid var(--line);
   border-radius: .5rem;
-  font-size: 1rem;
+  font-weight: 400;
 }
-#find-name:placeholder-shown { direction: inherit }
-#find-name::placeholder { color: var(--muted); opacity: 1 }
-#name-list section + section { border-top: 1px solid var(--line); margin-top: .375rem; padding-top: .375rem }
-.name-row {
-  display: flex;
-  gap: .625rem;
-  align-items: center;
-  width: 100%;
-  border-radius: .5rem;
-  padding: .375rem .625rem;
+.field input::placeholder { color: var(--muted); opacity: 1 }
+.field select { padding-inline-end: 1.75rem; text-overflow: ellipsis; cursor: pointer }
+.field:has(select)::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset-inline-end: .75rem;
+  bottom: calc(max(2rem, var(--touch)) / 2 - .125rem);
+  width: .375rem;
+  height: .375rem;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: rotate(45deg);
 }
-.name-row bdi { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: match-parent }
-.name-row svg { width: .9375rem; height: .9375rem; color: var(--muted); margin-inline-start: auto; stroke-width: 1.75 }
-.name-row small { flex: none; color: var(--muted); font-weight: 400 }
-.name-row.group-name { font-weight: 600 }
-.name-row.project-name { padding-inline-start: 1.625rem }
-.project-name bdi { font: .9em ui-monospace, "SF Mono", Menlo, monospace }
-.name-row[data-hidden=true] bdi { color: var(--muted) }
-#edit-form { padding: .375rem .625rem .125rem }
-#edit-form .heading, #edit-form p { padding-inline: 0 }
-#edit-form p, #names p { font-size: .8125rem; overflow-wrap: anywhere }
-#name-status:empty, #edit-error:empty { display: none }
-#edit-form .heading { margin-bottom: .125rem }
-.edit-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: .3125rem; margin-top: .875rem; font-weight: 500 }
-.edit-field input, .edit-field select { font-weight: 400 }
-#visibility { display: flex; align-items: center; gap: .5rem; min-height: var(--touch); margin-top: .5rem; cursor: pointer }
-#edit-visible { margin: 0; width: 1rem; height: 1rem; accent-color: var(--ink); cursor: pointer }
-#edit-error { color: var(--failed); padding-block: .375rem }
-.edit-actions { border-top: 1px solid var(--line); display: flex; justify-content: flex-end; gap: .5rem; margin-top: .625rem; padding-block: .75rem .375rem }
-.edit-actions button { padding: .375rem .875rem; border-radius: .5rem; color: var(--ink); font-weight: 500; text-align: center; overflow-wrap: anywhere }
-#save-name { background: var(--ink); color: var(--surface) }
+#settings h2 { margin-bottom: .5rem; font-size: inherit; font-weight: 600 }
+#manage { border-top: 1px solid var(--line); padding-top: .75rem }
+.note { color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere }
+.note:empty, #edit-error:empty { display: none }
+#name-status { padding: 0 .25rem }
+#name-list section { padding-block: .25rem }
+#name-list section + section { border-top: 1px solid var(--line) }
+.group-head { gap: .25rem }
+.group-head .fold { flex: 1; min-width: 0 }
+.group-head .title { display: flex; align-items: baseline; gap: .5rem; min-width: 0 }
+.edit { flex: none; color: var(--muted); font-size: .75rem; font-weight: 500; padding-inline: .5rem; border-radius: .375rem }
+.name-row { display: flex; align-items: baseline; gap: .625rem; width: 100%; padding-block: calc((var(--touch) - 1.4em) / 2); padding-inline: 1.625rem 0; border-radius: .5rem }
+.name-row > bdi:first-child { flex: 1; min-width: 0 }
+.name-row > bdi, .hidden-row bdi { white-space: nowrap }
+#edit-form { margin: .375rem 0; padding: .625rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--surface) }
+#edit-error { color: var(--failed); margin-bottom: .625rem; font-size: .8125rem; overflow-wrap: anywhere }
+.edit-actions { flex-wrap: wrap; gap: .375rem }
+#save-name { background: var(--ink); color: var(--surface); padding: 0 .75rem; border-radius: .5rem; font-weight: 600 }
 #save-name:focus-visible { outline-color: var(--surface); outline-offset: -4px }
-#save-name:disabled { cursor: wait }
+#hide-entry { margin-inline-start: auto; color: var(--failed) }
+.hidden-row { display: flex; align-items: center; justify-content: space-between; gap: .625rem; padding-block: .5rem }
+.hidden-row + .hidden-row { border-top: 1px solid var(--line) }
+.hidden-row > div { min-width: 0; font-weight: 500 }
+.hidden-row small { display: block; color: var(--muted); font-size: .75rem; font-weight: 400; overflow: hidden; text-overflow: ellipsis }
 #chats p, .dialog-note { color: var(--muted); padding: .25rem .625rem }
 .chat { display: grid; grid-template-columns: 1fr auto; gap: .125rem .75rem; padding: .5rem .625rem; border-radius: .5rem }
 .chat .title { grid-column: 1 / -1; font-weight: 500 }
@@ -411,8 +409,8 @@ dialog::backdrop { background: rgb(0 0 0 / 50%) }
 footer { margin-top: 3rem; text-align: center; font-size: .6875rem; color: var(--muted) }
 
 @media (hover: hover) {
-  .name-row:hover { background: var(--hover) }
-  #settings-button:hover { color: var(--ink); background: var(--hover) }
+  .name-row:hover, .edit:hover, #back:hover, #settings-button:hover, .outline:hover:enabled { background: var(--hover) }
+  .name-row:hover .edit, .edit:hover, .tabs button:hover { color: var(--ink) }
   .item:hover .row, .chat[href]:hover, .fold:hover, .close:hover, .choice:hover, .quick:hover, #reset:hover { background: var(--hover) }
   .fold:hover, .item:hover .name, .choice:hover, .quick:hover { color: var(--ink) }
   .item:hover .actions { opacity: 1; pointer-events: auto }
@@ -420,28 +418,6 @@ footer { margin-top: 3rem; text-align: center; font-size: .6875rem; color: var(-
 }
 [hidden] { display: none !important }
 @media (hover: none) { .actions { display: none } }
-/* Native WebKit selects can ignore min-height on a phone. Keep a full touch target. */
-@media (pointer: coarse) {
-  #settings label, #group-field { position: relative }
-  #settings select, #edit-group {
-    appearance: none;
-    min-height: var(--touch);
-    padding-right: 1.75rem;
-  }
-  [dir=rtl] #settings select, [dir=rtl] #edit-group { padding-left: 1.75rem; padding-right: .625rem }
-  #settings label::after, #group-field::after {
-    content: "";
-    position: absolute;
-    pointer-events: none;
-    border-bottom: 1.5px solid var(--muted);
-    border-right: 1.5px solid var(--muted);
-    width: .375rem;
-    height: .375rem;
-    transform: translateY(-2px) rotate(45deg);
-    inset-inline-end: 1.375rem;
-  }
-  #group-field::after { inset-inline-end: .75rem; bottom: calc(var(--touch) / 2 - .25rem) }
-}
 @media (max-width: 64rem) { #groups { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
 @media (max-width: 44rem) {
   body { font-size: .9375rem }
@@ -449,7 +425,7 @@ footer { margin-top: 3rem; text-align: center; font-size: .6875rem; color: var(-
   .brand { flex: 1 }
   #settings-button { margin-inline-start: auto }
   h1 { font-size: 1.0625rem }
-  h2, .search input, #settings select { font-size: 1rem }
+  h2, .search input, .field :is(select, input) { font-size: 1rem }
   .search { order: 3; width: 100% }
   #groups { grid-template-columns: minmax(0, 1fr); gap: .75rem; margin-top: .25rem }
   #total, kbd { display: none }
@@ -467,7 +443,7 @@ html.embedded {
   --strong-failed: color-mix(in oklab, var(--failed) 50%, var(--ink));
 }
 /* Themes can tint these surfaces. More of the text color keeps words readable there. */
-.embedded :is(.row[aria-current], .item:hover .row, .fold:hover, .search, dialog) {
+.embedded :is(.row[aria-current], .item:hover .row, .fold:hover, .name-row:hover, .search, .field, .tabs, .outline, #settings-button, #edit-form, dialog) {
   --muted: var(--strong-muted);
   --needs: var(--strong-needs);
   --working: var(--strong-working);
@@ -480,10 +456,14 @@ html.embedded {
 .embedded .brand { flex: none; order: 2; margin: 0 }
 .embedded .brand > :not(#settings-button) { display: none }
 .embedded header { flex-wrap: nowrap; gap: .25rem; margin-inline: -.5rem; padding: 0 .5rem .5rem; border-bottom: 1px solid var(--line) }
-.embedded #settings-button { margin: 0 }
+.embedded #settings-button { margin: 0; font-size: .78125rem }
+.embedded .bar { margin-inline: -.5rem; padding: 0 .5rem .5rem }
+.embedded #notice { margin-inline: -.5rem; border-bottom: 1px solid var(--line) }
+.embedded .field :is(select, input) { font-size: .8125rem }
+.embedded #settings :is(.field, .tabs, .edit-actions, h2, .outline) { font-size: .75rem }
 .embedded #groups { gap: 0; margin-top: 0 }
-.embedded section { padding-block: .375rem }
-.embedded section + section { border-top: 1px solid var(--line); margin-inline: -.5rem; padding-inline: .5rem }
+.embedded #groups section { padding-block: .375rem }
+.embedded #groups section + section { border-top: 1px solid var(--line); margin-inline: -.5rem; padding-inline: .5rem }
 .embedded .fold { min-height: 1.75rem; font-size: .75rem }
 .embedded .state { font-size: .78125rem }
-.embedded #settings label:has(#mode, #palette), .embedded footer { display: none }
+.embedded .field:has(#mode, #palette), .embedded footer { display: none }

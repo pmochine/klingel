@@ -18,15 +18,15 @@ function element(id) {
 const search = /** @type {HTMLInputElement} */ (element('search'))
 const dialog = /** @type {HTMLDialogElement} */ (element('chooser'))
 const demoDialog = /** @type {HTMLDialogElement} */ (element('demo-chat'))
-const settings = /** @type {HTMLDialogElement} */ (element('settings'))
 const product = document.querySelector('h1')?.textContent ?? ''
 const approvalHint = () => t('approvalHint', { command: '\u2066' + document.body.dataset.command + ' --port 0\u2069' })
 const groups = element('groups')
 const notice = element('notice')
+const retry = /** @type {HTMLButtonElement} */ (element('retry'))
 const reset = element('reset')
 const restore = element('manage-empty')
 // WebKit on macOS can skip controls without an explicit tab stop.
-for (const control of document.querySelectorAll('button, select, input[type=checkbox]')) control.setAttribute('tabindex', '0')
+for (const control of document.querySelectorAll('button, select')) control.setAttribute('tabindex', '0')
 
 function makeButton() {
   const button = document.createElement('button')
@@ -60,6 +60,8 @@ let selected = ''
 let received = ''
 let disconnected = false
 let denied = false
+/** When someone asked for another try, until T3 Code has answered. */
+let retrying = 0
 
 /** @param {State} state */
 function stateName(state) {
@@ -126,6 +128,17 @@ function active(state) {
  */
 function outdated({ t3 }) {
   return t3.status === 'unavailable' || (t3.status === 'stale' && !!t3.asOf && Date.now() - Date.parse(t3.asOf) > 120_000)
+}
+
+/** @param {ProjectView} project */
+function readable(project) {
+  return project.machine || offline(project) || !outdated(project)
+}
+
+/** If most reads fail, the cause is T3 Code and not a single project. */
+function silent() {
+  const projects = data?.groups.flatMap(group => group.projects).filter(project => !project.machine && !offline(project)) ?? []
+  return projects.filter(outdated).length * 2 > projects.length
 }
 
 /** @param {ProjectView} project */
@@ -293,7 +306,7 @@ function identity(project) {
   const { status, problem, asOf } = project.t3
   if (project.machine && (problem === 'missing' || status === 'stale')) {
     const issue = span('machine-issue', t(problem === 'missing' ? 'remoteMissing' : 'remoteOld'))
-    if (asOf) issue.title = t('stale', { source: machine, time: lastSeen(asOf) })
+    if (asOf) issue.title = t('listFrom', { time: lastSeen(asOf) })
     info.append(' · ', issue)
   }
   label.append(name, info)
@@ -376,14 +389,12 @@ function projectRow(project) {
     count.setAttribute('aria-label', counted('chats', project.threads.length))
     primary.append(count)
   }
-  if (outdated(project) && !project.machine && !offline(project)) {
-    const warning = span('warning', '!')
-    warning.title = t('incomplete')
-    warning.setAttribute('aria-label', warning.title)
-    primary.append(warning)
-  }
   if (onScreen(project)) row.setAttribute('aria-current', 'true')
-  row.append(primary, offline(project) ? stateLabel(null, t('notConnected')) : stateLabel(project.state), timestamp(project.updatedAt))
+  const unreadable = !readable(project) && !silent()
+  if (unreadable) row.dataset.state = 'unreadable'
+  const label = offline(project) ? stateLabel(null, t('notConnected')) : unreadable ? stateLabel(null, t('unreadable')) : stateLabel(project.state)
+  if (unreadable) label.title = project.t3.asOf ? t('listFrom', { time: lastSeen(project.t3.asOf) }) : t('noDataYet')
+  row.append(primary, label, timestamp(project.updatedAt))
   const item = document.createElement('div')
   item.className = 'item'
   item.append(row)
@@ -432,8 +443,8 @@ function showChats(project) {
   if (missing) note(t('remotePathHint'))
   else if (project.t3.problem === 'approval') note(approvalHint())
   else if (offline(project)) note(t('reconnect'))
-  if (project.t3.status === 'stale' && project.t3.asOf) note(t('stale', { source: 'T3', time: lastSeen(project.t3.asOf) }))
-  if (!missing && !offline(project) && project.t3.status === 'unavailable') note(t('unreachable', { source: 'T3 Code' }))
+  if (!missing && !offline(project) && outdated(project)) note(t('notResponding', { source: 'T3 Code' }))
+  if (project.t3.asOf && outdated(project)) note(t('listFrom', { time: lastSeen(project.t3.asOf) }))
   if (project.t3.status === 'pending') note(t('asking'))
   if (!offline(project) && !project.threads.length && project.t3.status === 'ok') note(t('noChat'))
   for (const thread of project.threads) {
@@ -504,30 +515,42 @@ function groupSection(name, projects, filtered) {
     render()
   })
   heading.append(button)
-  section.append(heading, ...projects.filter(project => open || active(project.state) || onScreen(project)).map(projectRow))
+  section.append(heading, ...projects.filter(project => open || active(project.state) || onScreen(project) || (!readable(project) && !silent())).map(projectRow))
   if (open && !projects.length) section.append(span('vacant', t('noProjects')))
   return section
 }
 
-/** @param {ProjectView[]} projects */
+/**
+ * A red title says what is wrong. The text below says how old the list is or what to do.
+ * @param {ProjectView[]} projects
+ */
 function showNotice(projects) {
   const notes = []
-  if (disconnected) notes.push(received ? t('lost', { time: lastSeen(received) }) : phone ? t('offline') : t('stopped', { product }))
+  let title = ''
+  const localProjects = projects.filter(project => !project.machine && !offline(project))
+  const notFound = localProjects.some(p => p.t3.problem === 'missing')
+  const asking = retrying > 0 && !disconnected
+  if (disconnected) {
+    title = received ? t('notResponding', { source: product }) : phone ? t('offline') : t('stopped', { product })
+    if (received) notes.push(t('listFrom', { time: lastSeen(received) }))
+  } else if (silent() && !notFound) {
+    title = t('notResponding', { source: 'T3' })
+    const old = localProjects.filter(outdated).map(p => p.t3.asOf ?? '').filter(Boolean).sort()[0]
+    notes.push(asking ? t('asking') : old ? t('listFrom', { time: lastSeen(old) }) : t('noDataYet'))
+  }
   if (data?.configError) notes.push(t('invalidConfig'))
   if (projects.some(p => p.t3.problem === 'approval')) notes.push(approvalHint())
   if (projects.some(p => p.machine && p.t3.problem === 'missing')) notes.push(t('remotePathHint'))
-  const localProjects = projects.filter(project => !project.machine && !offline(project))
-  const notFound = localProjects.some(p => p.t3.problem === 'missing')
   if (notFound) notes.push(t('missing'))
-  const old = localProjects.filter(p => p.t3.status === 'stale' && outdated(p)).map(p => p.t3.asOf ?? '').sort()[0]
-  const unavailable = localProjects.filter(p => p.t3.status === 'unavailable').length
-  if (old) notes.push(t('stale', { source: 'T3', time: lastSeen(old) }))
-  if (unavailable && !notFound) notes.push(t(unavailable === localProjects.length ? 'down' : 'partial', { source: 'T3 Code' }))
-  if (!notes.length && data?.refreshing && projects.some(p => p.t3.status === 'pending')) {
-    notes.push(t('updating'))
+  if (!title && !notes.length && data?.refreshing && projects.some(p => p.t3.status === 'pending')) notes.push(t('updating'))
+  for (const [id, text] of [['notice-title', title], ['notice-text', notes.join(' · ')]]) {
+    const node = element(id ?? '')
+    if (node.textContent !== text) node.textContent = text ?? ''
   }
-  const text = notes.join(' · ')
-  if (notice.textContent !== text) notice.textContent = text
+  // Without any data, the empty list has its own button.
+  retry.hidden = !title || !data
+  retry.disabled = asking
+  notice.hidden = !title && !notes.length
 }
 
 /** @param {string} key */
@@ -537,10 +560,8 @@ function restoreFocus(key) {
   // A quiet project leaves a folded group. Its group keeps the focus.
   const group = data?.groups.find(group => group.projects.some(project => key === project.id || key === 'new-' + project.id))
   const target = find(key) ?? (group && find('group-' + group.name))
-  if (target instanceof HTMLElement) {
-    target.focus({ preventScroll: true })
-    if (target.closest('#name-list')) target.scrollIntoView({ block: 'nearest' })
-  } else search.focus({ preventScroll: true })
+  if (target instanceof HTMLElement) target.focus({ preventScroll: true })
+  else search.focus({ preventScroll: true })
 }
 
 /** @param {string} text */
@@ -554,7 +575,7 @@ function render() {
   const projects = data?.groups.flatMap(group => group.projects) ?? []
   showNotice(projects)
   element('environment-hint').hidden = embedded || !(data?.linksOnly || projects.some(project => project.machine))
-  names.access(data?.canEdit === true)
+  names.access(data?.canEdit === true, data?.demo === true)
   if (!data) {
     if (dialog.open) dismiss(dialog)
     element('chats').replaceChildren()
@@ -601,17 +622,18 @@ function render() {
     else dismiss(dialog)
   }
   // In T3 Code the person may already type in the chat next to this list.
-  if (key && (!embedded || document.hasFocus())) restoreFocus(key)
+  if (key && !focused.isConnected && (!embedded || document.hasFocus())) restoreFocus(key)
 }
 
 const settingsButton = element('settings-button')
-settingsButton.addEventListener('click', () => present(settings, settingsButton))
-const names = setupNames({ element, product, present, dismiss, changed })
-for (const button of [element('manage'), restore]) {
-  button.addEventListener('click', () => {
-    if (data?.canEdit) void names.open(button, data.demo)
-  })
-}
+const names = setupNames({ element, present, dismiss, changed })
+settingsButton.addEventListener('click', () => names.start(settingsButton))
+restore.addEventListener('click', () => names.start(restore, 'hidden'))
+retry.addEventListener('click', () => {
+  retrying = Date.now()
+  render()
+  void refresh()
+})
 search.addEventListener('input', () => { temporary.clear(); if (data) render() })
 reset.addEventListener('click', () => {
   if (!data) return void refresh()
@@ -656,7 +678,7 @@ document.addEventListener('keydown', event => {
     for (const group of data.groups) {
       const project = group.projects.find(item => item.id === key)
       if (project || key === 'group-' + group.name) {
-        void names.open(from, data.demo, { revision: data.editRevision, group: group.name, project: project?.id })
+        void names.editFromList(from, { revision: data.editRevision, group: group.name, project: project?.id })
         break
       }
     }
@@ -672,23 +694,30 @@ document.addEventListener('keydown', event => {
     target.focus()
   }
 })
-// Remember only the number of open dialogs in browser history. No names, titles or IDs.
-/** @type {{modal: HTMLDialogElement, from: HTMLElement}[]} */
+// The settings page and the dialogs. Remember only their number in browser history. No names, titles or IDs.
+/** @type {{modal: HTMLElement, from: HTMLElement}[]} */
 const layers = []
 let goingBack = false
 let returnedByBack = false
+/** Where the list was before the settings page took its place. */
+let scroll = 0
 // A reload starts with a fresh list, even when it replaced an open dialog.
 if (history.state?.dialogs) history.replaceState(null, '')
 
-/** @param {HTMLDialogElement} modal @param {HTMLElement} from */
+/** @param {HTMLElement} modal @param {HTMLElement} from */
 function present(modal, from) {
-  if (modal.open || goingBack) return
-  modal.showModal()
+  if (goingBack || layers.some(layer => layer.modal === modal)) return
+  if (modal instanceof HTMLDialogElement) modal.showModal()
+  else {
+    scroll = scrollY
+    modal.hidden = false
+    scrollTo(0, 0)
+  }
   layers.push({ modal, from })
   if (!embedded) history.pushState({ dialogs: layers.length }, '')
 }
 
-/** @param {HTMLDialogElement} modal */
+/** @param {HTMLElement} modal */
 function dismiss(modal) {
   const index = layers.findIndex(layer => layer.modal === modal)
   if (index < 0 || goingBack) return
@@ -707,8 +736,12 @@ window.addEventListener('popstate', event => {
 /** @param {number} depth */
 function closeLayers(depth) {
   for (const { modal, from } of layers.splice(depth).reverse()) {
-    modal.close()
-    names.closed(modal)
+    if (modal instanceof HTMLDialogElement) modal.close()
+    else {
+      modal.hidden = true
+      names.closed()
+      scrollTo(0, scroll)
+    }
     if (modal === dialog) selected = ''
     // A refresh may have replaced the button that opened the dialog.
     if (from === restore && restore.hidden) settingsButton.focus({ preventScroll: true })
@@ -792,8 +825,11 @@ async function refresh() {
     denied = false
     received = new Date().toISOString()
     disconnected = false
+    // The server asks T3 Code again within 15 seconds and then needs a moment for all projects.
+    if (!silent() || Date.now() - retrying > 30_000) retrying = 0
   } catch {
     if (document.hidden) return
+    retrying = 0
     disconnected = true
   } finally {
     window.clearTimeout(timeout)
@@ -803,7 +839,7 @@ async function refresh() {
       void refresh()
     } else if (!document.hidden) {
       render()
-      const wait = data?.refreshing ? 1_500 : Math.max(1_500, nextCycle - Date.now())
+      const wait = data?.refreshing || retrying ? 1_500 : Math.max(1_500, nextCycle - Date.now())
       timer = window.setTimeout(refresh, disconnected ? 15_000 : wait)
     }
   }
@@ -815,6 +851,9 @@ document.addEventListener('visibilitychange', () => {
     loading?.abort()
   } else void refresh()
 })
-await setupLanguage(render)
+await setupLanguage(() => {
+  render()
+  names.draw()
+})
 if (embedded) parent.postMessage({ type: 'ready' }, desktop)
 void refresh()

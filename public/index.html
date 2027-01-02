@@ -23,12 +23,7 @@
       <h1>{{product}}</h1>
       <span id="total"></span>
       <span id="badge" data-i18n="demo" hidden></span>
-      <button type="button" id="settings-button" data-label="settings" aria-haspopup="dialog">
-        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M3 7h3m6 0h9M3 17h9m6 0h3"/>
-          <circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/>
-        </svg>
-      </button>
+      <button type="button" id="settings-button" data-i18n="settings"></button>
     </div>
     <label class="search">
       <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
@@ -39,99 +34,87 @@
     </label>
   </header>
   <main>
-    <div id="notice" role="status"></div>
+    <div id="notice" hidden>
+      <div role="status">
+        <strong id="notice-title"></strong>
+        <p id="notice-text"></p>
+      </div>
+      <button type="button" class="outline" id="retry" data-i18n="retry"></button>
+    </div>
     <div id="groups"></div>
     <div id="empty">
       <p id="message" data-i18n="loadingProjects"></p>
       <p id="setup" hidden><code dir="ltr"><bdi id="command" dir="ltr"></bdi></code></p>
       <button type="button" id="reset" hidden data-i18n="showAll"></button>
-      <button type="button" id="manage-empty" hidden data-i18n="manage" aria-haspopup="dialog"></button>
+      <button type="button" id="manage-empty" hidden data-i18n="hidden"></button>
     </div>
     <p id="environment-hint" data-i18n="environmentHint" hidden></p>
   </main>
   <footer data-i18n="unofficial"></footer>
-  <dialog id="settings" aria-labelledby="settings-title">
-    <div class="heading">
-      <h2 id="settings-title" data-i18n="settings"></h2>
-      <button class="close" type="button" data-label="close" autofocus>
-        <svg width="16" height="16" viewBox="0 0 22 22" aria-hidden="true">
-          <path d="m5 5 12 12M5 17 17 5"/>
-        </svg>
+  <section id="settings" aria-labelledby="tab-settings" hidden>
+    <div class="bar">
+      <button type="button" id="back">
+        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg>
+        <span data-i18n="back"></span>
       </button>
-    </div>
-    <label>
-      <span data-i18n="language"></span>
-      <select id="language">
-        <option value="" data-i18n="automatic"></option>
-      </select>
-    </label>
-    <label>
-      <span data-i18n="mode"></span>
-      <select id="mode">
-        <option value="system" data-i18n="system"></option>
-        <option value="light" data-i18n="light"></option>
-        <option value="dark" data-i18n="dark"></option>
-      </select>
-    </label>
-    <label>
-      <span data-i18n="colors"></span>
-      <select id="palette">
-        <option value="original" data-i18n="original"></option>
-        <option value="door" data-i18n="door"></option>
-        <option value="plum" data-i18n="plum"></option>
-        <option value="sand" data-i18n="sand"></option>
-        <option value="forest" data-i18n="forest"></option>
-      </select>
-    </label>
-    <div class="choices" id="manage-choice" hidden>
-      <button type="button" class="choice" id="manage" aria-haspopup="dialog">
-        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="m15 5 4 4M4 20l4.5-1L21 6.5l-3.5-3.5L5 15.5z"/>
-        </svg>
-        <span data-i18n="manage"></span>
-      </button>
-    </div>
-  </dialog>
-  <dialog id="names" aria-labelledby="names-title">
-    <div class="heading">
-      <h2 id="names-title" data-i18n="manage"></h2>
-      <button type="button" class="close" data-label="close" autofocus>
-        <svg width="16" height="16" viewBox="0 0 22 22" aria-hidden="true">
-          <path d="M5 5 17 17M5 17 17 5"/>
-        </svg>
-      </button>
-    </div>
-    <div class="name-search">
-      <input id="find-name" type="search" dir="auto" data-label="findName" autocomplete="off" spellcheck="false">
-    </div>
-    <p class="dialog-note" id="demo-edits" data-i18n="demoEdits" hidden></p>
-    <p id="name-status" class="dialog-note" role="status"></p>
-    <div id="name-list"></div>
-  </dialog>
-  <dialog id="editor" aria-labelledby="edit-title" aria-describedby="name-scope">
-    <form id="edit-form" autocomplete="off">
-      <div class="heading">
-        <h2 id="edit-title"></h2>
+      <div class="tabs">
+        <button type="button" id="tab-settings" aria-pressed="true" data-i18n="settings"></button>
+        <button type="button" id="tab-hidden" aria-pressed="false"><span data-i18n="hidden"></span> <span id="hidden-count"></span></button>
       </div>
-      <p class="dialog-note" id="name-scope"></p>
-      <label class="edit-field">
-        <span data-i18n="displayName"></span>
-        <input type="text" id="edit-name" dir="auto" aria-describedby="reset-name" autofocus spellcheck="false">
+    </div>
+    <div id="pane-settings">
+      <label class="field">
+        <span data-i18n="language"></span>
+        <select id="language">
+          <option value="" data-i18n="automatic"></option>
+        </select>
       </label>
-      <p class="dialog-note" id="reset-name" data-i18n="resetName"></p>
-      <label class="edit-field" id="group-field">
+      <label class="field">
+        <span data-i18n="mode"></span>
+        <select id="mode">
+          <option value="system" data-i18n="system"></option>
+          <option value="light" data-i18n="light"></option>
+          <option value="dark" data-i18n="dark"></option>
+        </select>
+      </label>
+      <label class="field">
+        <span data-i18n="colors"></span>
+        <select id="palette">
+          <option value="original" data-i18n="original"></option>
+          <option value="door" data-i18n="door"></option>
+          <option value="plum" data-i18n="plum"></option>
+          <option value="sand" data-i18n="sand"></option>
+          <option value="forest" data-i18n="forest"></option>
+        </select>
+      </label>
+      <div id="manage" hidden>
+        <h2 data-i18n="manage"></h2>
+        <p class="note" id="demo-edits" data-i18n="demoEdits" hidden></p>
+        <div id="name-list"></div>
+      </div>
+    </div>
+    <div id="pane-hidden" hidden>
+      <h2 data-i18n="hiddenItems"></h2>
+      <div id="hidden-list"></div>
+    </div>
+    <p id="name-status" class="note" role="status"></p>
+    <form id="edit-form" autocomplete="off" hidden>
+      <label class="field">
+        <span id="edit-label"></span>
+        <input type="text" id="edit-name" dir="auto" spellcheck="false">
+      </label>
+      <label class="field" id="group-field">
         <span data-i18n="group"></span>
         <select id="edit-group" dir="auto"></select>
       </label>
-      <label id="visibility"><input id="edit-visible" type="checkbox"><span data-i18n="visible"></span></label>
-      <p class="dialog-note" id="hidden-parent" data-i18n="groupHidden" hidden></p>
       <p id="edit-error" role="alert"></p>
       <div class="edit-actions">
-        <button type="button" class="close" data-i18n="cancel"></button>
         <button type="submit" id="save-name" data-i18n="save"></button>
+        <button type="button" class="outline" id="cancel-edit" data-i18n="cancel"></button>
+        <button type="button" class="outline" id="hide-entry" data-i18n="hide"></button>
       </div>
     </form>
-  </dialog>
+  </section>
   <dialog id="chooser" aria-labelledby="project">
     <div class="heading">
       <h2 id="project"></h2>
@@ -146,7 +129,7 @@
   <dialog id="demo-chat" aria-labelledby="demo-title">
     <div class="heading">
       <h2 id="demo-title"></h2>
-      <button class="close" type="button" data-label="back" autofocus>
+      <button class="close" type="button" data-label="close" autofocus>
         <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
           <path d="m5 5 12 12M5 17 17 5"/>
         </svg>

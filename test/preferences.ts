@@ -77,7 +77,7 @@ export async function checkThemes(page: Page, origin: string) {
   await page.keyboard.press('Enter')
   assert.equal(await mode.inputValue(), 'system')
   assert.equal(await palette.inputValue(), 'original')
-  for (const id of ['language', 'mode', 'palette']) {
+  for (const id of ['tab-settings', 'tab-hidden', 'language', 'mode', 'palette']) {
     await page.keyboard.press('Tab')
     assert.equal(await page.evaluate(() => document.activeElement?.id), id)
   }
@@ -130,7 +130,7 @@ export async function checkThemes(page: Page, origin: string) {
 
 async function checkLabels(page: Page, code: string) {
   const clipped = await page.evaluate(() => {
-    const labels = 'h1, h2, .state, time, button, .name, footer, #settings, #settings label, #names, #editor, .edit-field, #edit-form p, #names p'
+    const labels = 'h1, h2, .state, time, button, .name, footer, #settings, .bar, .tabs, .field, .field > span, .edit, .note, #edit-form'
     const result = Array.from(document.querySelectorAll(labels)).filter(node =>
       node.clientWidth > 1 && node.scrollWidth > node.clientWidth + 1).map(node => node.textContent)
     if (document.documentElement.scrollWidth > innerWidth) result.push('page')
@@ -154,30 +154,29 @@ export async function checkLanguages(page: Page, origin: string) {
     await menu.selectOption(code)
     await wait(code)
     assert.equal(await html.getAttribute('dir'), code === 'ar' ? 'rtl' : 'ltr')
-    assert.ok(await page.locator('#settings select').evaluateAll(nodes =>
+    assert.ok(await page.locator('#settings select:visible').evaluateAll(nodes =>
       nodes.every(node => node.getBoundingClientRect().height >= 44)))
-    assert.equal(await page.locator('#settings-title').textContent(), translations.settings)
+    assert.equal(await page.locator('#tab-settings').textContent(), translations.settings)
     assert.equal(await page.locator('footer').textContent(), translations.unofficial)
     assert.equal(await page.locator('#search').getAttribute('placeholder'), translations.search)
     assert.equal(await page.locator('.row .name bdi').first().textContent(), 'Online shop')
     assert.equal(await page.locator('.row .state').first().textContent(), translations.needs_input)
     await checkLabels(page, code)
-    await page.locator('#manage').tap()
-    await page.locator('.project-name').first().waitFor()
-    assert.equal(await page.locator('#names-title').textContent(), translations.manage)
-    assert.equal(await page.locator('.name-row').count(), 17)
-    await checkLabels(page, code)
-    await page.locator('.project-name').first().tap()
-    assert.equal(await page.locator('#edit-title').textContent(), translations.editProject)
-    assert.equal(await page.locator('#name-scope').textContent(),
-      translations.nameScope.replace('{product}', await page.locator('h1').textContent()))
+    await page.locator('.name-row').first().waitFor()
+    assert.equal(await page.locator('#manage h2').textContent(), translations.manage)
+    assert.equal(await page.locator('#name-list .fold').count(), 4)
+    assert.equal(await page.locator('.name-row .edit').first().textContent(), translations.edit)
+    await page.locator('.name-row').first().tap()
+    assert.equal(await page.locator('#edit-label').textContent(), translations.projectName)
     assert.equal(await page.locator('#edit-name').inputValue(), 'Online shop')
     assert.equal(await page.locator('#save-name').textContent(), translations.save)
     await checkLabels(page, code)
-    await page.locator('#editor .close').tap()
-    await page.locator('#names .close').tap()
-    await page.locator('#settings').waitFor()
-    await page.keyboard.press('Escape')
+    await page.locator('#cancel-edit').tap()
+    await page.locator('#tab-hidden').tap()
+    assert.equal(await page.locator('#pane-hidden h2').textContent(), translations.hiddenItems)
+    await checkLabels(page, code)
+    await page.locator('#back').tap()
+    await page.locator('#settings').waitFor({ state: 'hidden' })
     const first = page.locator('.fold').first()
     await first.tap()
     await checkLabels(page, code)

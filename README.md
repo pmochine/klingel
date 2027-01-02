@@ -137,9 +137,9 @@ Open `http://127.0.0.1:45480` on the laptop. Use the same free port at both ends
 
 Folder names are a starting point. `init` suggests the folder name for a project and the parent folder name for its group. It shows both before it writes.
 
-Rename any project or group on the local page under **Settings → Projects and groups**, or use `klingel rename`. Select a name to edit it, or focus it in the main list and press **F2**. Clear the name and save to restore the folder name.
+Rename any project or group on the local page under **Settings**, or use `klingel rename`. Select **Edit** next to a name, or focus it in the main list and press **F2**. Clear the name and save to restore the folder name. Folders, T3 projects and chats stay unchanged.
 
-Pick a group to move a project. Use **Show in list** to hide or restore a project or group. Hidden entries stay in the editor. If everything is hidden, the page links straight to it.
+Pick a group to move a project. **Hide** removes a project or group from the list. It then appears under **Hidden**, and **Show** brings it back. If everything is hidden, the page links straight to it.
 
 Only Klingel’s configuration changes. Your folders and T3 projects keep their names. Chats keep their titles from T3 Code. A later `init` keeps your choices.
 
