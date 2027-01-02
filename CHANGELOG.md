@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The K in the T3 Code sidebar stands on the same line as the other letters.
+- The README pictures show Klingel inside a T3 Code window.
+
 ## 0.1.0 (2027-01-01)
 
 ### Projects and chats

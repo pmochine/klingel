@@ -14,7 +14,8 @@ export async function checkFrontend(browser: Browser, parentOrigin: string) {
     const address = server.address()
     assert.ok(address && typeof address !== 'string')
     const origin = 'http://127.0.0.1:' + address.port
-    const html = wrapFrontend(`<!doctype html><html><style>body{width:100%;height:100vh;margin:0}</style><body>
+    const html = wrapFrontend(`<!doctype html><html><style>body{width:100%;height:100vh;margin:0}
+      svg{vertical-align:middle;display:block}</style><body>
       <div id="root"></div><button style="position:fixed;inset:0">Workspace</button></body></html>`, address.port)
     const page = await context.newPage()
     page.setDefaultTimeout(7500)
@@ -43,6 +44,16 @@ export async function checkFrontend(browser: Browser, parentOrigin: string) {
     assert.equal((await workspace.boundingBox())?.width, 1000)
     const rows = frame.locator('.row')
     assert.equal(await frame.locator('footer').isVisible(), false)
+    // T3 Code's own styles center pictures in a line. The K must still share the baseline.
+    const drop = await page.locator('#project-panel strong').evaluate(name => {
+      const line = document.createElement('i')
+      line.style.cssText = 'display:inline-block;width:1px;height:0'
+      name.append(line)
+      const gap = name.querySelector('svg')!.getBoundingClientRect().bottom - line.getBoundingClientRect().bottom
+      line.remove()
+      return gap
+    })
+    assert.ok(Math.abs(drop) < 0.6, 'K is off the baseline by ' + drop)
     const logo = (await page.locator('#project-panel .logo').boundingBox())!
     await rows.first().click()
     await page.waitForURL(parentOrigin + '/#/here/red')

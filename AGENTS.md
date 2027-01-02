@@ -16,3 +16,5 @@ npm run check && npm run build && npm test
 npx playwright install chromium webkit
 npm run browser && npm run browser -- --webkit
 ```
+
+Run these checks locally before each push to `main`. GitHub Actions runs only for pull requests or when someone starts it by hand. Do not start it by default.

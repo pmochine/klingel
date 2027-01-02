@@ -1,8 +1,9 @@
 name: CI
 
+# The maintainer runs the checks locally before each push. See AGENTS.md.
 on:
-  push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
